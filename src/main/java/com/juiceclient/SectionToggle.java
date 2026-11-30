@@ -12,6 +12,7 @@ import net.minecraft.network.chat.Component;
  */
 public enum SectionToggle {
 	BASES("bases",
+			flag(config -> config.espEnabled, (config, value) -> config.espEnabled = value),
 			flag(config -> config.showChunkHighlights, (config, value) -> config.showChunkHighlights = value),
 			flag(config -> config.showBlockHighlights, (config, value) -> config.showBlockHighlights = value)),
 	TRACERS("tracers",
@@ -31,6 +32,7 @@ public enum SectionToggle {
 	TOOLS("tools",
 			flag(config -> config.smartTool, (config, value) -> config.smartTool = value),
 			flag(config -> config.autoEat, (config, value) -> config.autoEat = value),
+			flag(config -> config.autoGap, (config, value) -> config.autoGap = value),
 			flag(config -> config.autoTotem, (config, value) -> config.autoTotem = value),
 			flag(config -> config.autoArmor, (config, value) -> config.autoArmor = value),
 			flag(config -> config.autoDrop, (config, value) -> config.autoDrop = value),

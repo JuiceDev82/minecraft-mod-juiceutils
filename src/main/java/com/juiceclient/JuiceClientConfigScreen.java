@@ -259,6 +259,9 @@ public class JuiceClientConfigScreen extends OptionsSubScreen {
 		);
 
 		this.addSection("options.juiceclient.section.bases");
+		this.list.addBig(OptionInstance.createBoolean("options.juiceclient.espEnabled",
+				OptionInstance.cachedConstantTooltip(Component.translatable("options.juiceclient.espEnabled.tooltip")), config.espEnabled,
+				value -> config.espEnabled = value));
 		this.list.addSmall(
 				OptionInstance.createBoolean("options.juiceclient.showChunkHighlights", config.showChunkHighlights, value -> config.showChunkHighlights = value),
 				OptionInstance.createBoolean("options.juiceclient.showBlockHighlights", config.showBlockHighlights, value -> config.showBlockHighlights = value)
@@ -411,6 +414,32 @@ public class JuiceClientConfigScreen extends OptionsSubScreen {
 				config.autoEatHealth,
 				value -> config.autoEatHealth = value
 		));
+		this.list.addBig(new OptionInstance<>(
+				"options.juiceclient.autoEatMobRange",
+				OptionInstance.cachedConstantTooltip(Component.translatable("options.juiceclient.autoEatMobRange.tooltip")),
+				(caption, value) -> Options.genericValueLabel(caption, value == 0
+						? Component.translatable("options.off")
+						: Component.translatable("options.juiceclient.blocks", value)),
+				new OptionInstance.IntRange(0, JuiceClientConfig.MAX_AUTO_EAT_MOB_RANGE, true),
+				Mth.clamp(config.autoEatMobRange, 0, JuiceClientConfig.MAX_AUTO_EAT_MOB_RANGE),
+				value -> config.autoEatMobRange = value
+		));
+		this.list.addSmall(
+				OptionInstance.createBoolean(
+						"options.juiceclient.autoGap",
+						OptionInstance.cachedConstantTooltip(Component.translatable("options.juiceclient.autoGap.tooltip")),
+						config.autoGap,
+						value -> config.autoGap = value
+				).createButton(this.minecraft.options),
+				new OptionInstance<>(
+						"options.juiceclient.autoGapHealth",
+						OptionInstance.noTooltip(),
+						(caption, value) -> Options.genericValueLabel(caption, Component.translatable("options.juiceclient.hearts", value)),
+						new OptionInstance.IntRange(1, JuiceClientConfig.MAX_AUTO_GAP_HEALTH, true),
+						Mth.clamp(config.autoGapHealth, 1, JuiceClientConfig.MAX_AUTO_GAP_HEALTH),
+						value -> config.autoGapHealth = value
+				).createButton(this.minecraft.options)
+		);
 		this.list.addBig(OptionInstance.createBoolean(
 				"options.juiceclient.autoEatResupply",
 				OptionInstance.cachedConstantTooltip(Component.translatable("options.juiceclient.autoEatResupply.tooltip")),

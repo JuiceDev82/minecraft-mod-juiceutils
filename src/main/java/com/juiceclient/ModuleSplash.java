@@ -79,10 +79,11 @@ public final class ModuleSplash {
 		List<Group> groups = new ArrayList<>();
 
 		List<Component> bases = new ArrayList<>();
-		addIf(bases, config.showChunkHighlights, Component.translatable("options.juiceclient.showChunkHighlights"));
-		addIf(bases, config.showBlockHighlights, Component.translatable("options.juiceclient.showBlockHighlights"));
-		addIf(bases, config.showTracers, Component.translatable("options.juiceclient.showTracers"));
-		addIf(bases, config.showLabels, Component.translatable("options.juiceclient.showLabels"));
+		boolean esp = config.espEnabled;
+		addIf(bases, esp && config.showChunkHighlights, Component.translatable("options.juiceclient.showChunkHighlights"));
+		addIf(bases, esp && config.showBlockHighlights, Component.translatable("options.juiceclient.showBlockHighlights"));
+		addIf(bases, esp && config.showTracers, Component.translatable("options.juiceclient.showTracers"));
+		addIf(bases, esp && config.showLabels, Component.translatable("options.juiceclient.showLabels"));
 		addGroup(groups, "bases", bases, ChatFormatting.GREEN);
 
 		if (!bases.isEmpty()) {
@@ -127,6 +128,7 @@ public final class ModuleSplash {
 		addIf(tools, config.autoEat, Component.translatable("options.juiceclient.autoEat"));
 		addIf(tools, config.autoTotem, Component.translatable("options.juiceclient.autoTotem"));
 		addIf(tools, config.autoArmor, Component.translatable("options.juiceclient.autoArmor"));
+		addIf(tools, config.autoGap, Component.translatable("options.juiceclient.autoGap"));
 		addIf(tools, config.autoDrop && config.hasAutoDropItems(), Component.translatable("options.juiceclient.autoDrop"));
 		addIf(tools, config.antiDrop && config.hasAntiDropItems(), Component.translatable("options.juiceclient.antiDrop"));
 		addIf(tools, config.autoWeapon, Component.translatable("options.juiceclient.autoWeapon"));

@@ -8,6 +8,8 @@ import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.food.FoodProperties;
 import net.minecraft.world.inventory.ContainerInput;
@@ -36,6 +38,10 @@ public final class AutoEat {
 	private static boolean eating;
 	private static int cooldown;
 	private static boolean warnedNoFood;
+	/** Whether what's being eaten is a golden apple from Auto Gap, which a mob nearby doesn't stop. */
+	private static boolean gapping;
+	/** Whether a meal is being held off for a mob nearby, so that it's said once. */
+	private static boolean waitingForMob;
 	/** The hotbar slot last eaten from, where new food goes when it's empty. */
 	private static int lastFoodSlot = -1;
 
@@ -165,6 +171,68 @@ public final class AutoEat {
 		return -1;
 	}
 
+	/**
+	 * Auto Gap: low on health without Regeneration, eats a golden apple from the hotbar for it, or an enchanted one when
+	 * there's no other. Not held off by mobs nearby, nor by mining, as it's most needed in a fight. Returns whether it
+	 * started eating one.
+	 */
+	private static boolean gap(Minecraft client, LocalPlayer player, JuiceClientConfig config) {
+		if (!config.autoGap || player.getHealth() > config.autoGapHealth * 2F || player.hasEffect(MobEffects.REGENERATION)
+				|| client.gui.screen() != null || player.isUsingItem()) {
+			return false;
+		}
+
+		int slot = pickGap(player.getInventory());
+
+		if (slot < 0) {
+			return false;
+		}
+
+		HeldUse.use(client, slot);
+
+		if (HeldUse.isActive()) {
+			eating = true;
+			gapping = true;
+			JuiceClient.LOGGER.info("Auto Gap: eating {} at {} health", player.getInventory().getItem(slot).getHoverName().getString(), player.getHealth());
+		} else {
+			cooldown = COOLDOWN_TICKS;
+		}
+
+		return true;
+	}
+
+	/** The hotbar slot of a golden apple, or failing that an enchanted golden apple, or -1. */
+	public static int pickGap(Inventory inventory) {
+		int enchanted = -1;
+
+		for (int slot = 0; slot < Inventory.getSelectionSize(); slot++) {
+			ItemStack stack = inventory.getItem(slot);
+
+			if (stack.is(Items.GOLDEN_APPLE)) {
+				return slot;
+			}
+
+			if (enchanted < 0 && stack.is(Items.ENCHANTED_GOLDEN_APPLE)) {
+				enchanted = slot;
+			}
+		}
+
+		return enchanted;
+	}
+
+	/**
+	 * Whether a hostile mob is within the range, in blocks, and able to get at the player: one behind a wall, with
+	 * nothing solid seen through between them, doesn't count. Never with a range of 0.
+	 */
+	public static boolean mobNearby(LocalPlayer player, int range) {
+		if (range <= 0) {
+			return false;
+		}
+
+		return !player.level().getEntitiesOfClass(Mob.class, player.getBoundingBox().inflate(range),
+				mob -> mob instanceof Enemy && mob.isAlive() && mob.distanceTo(player) <= range && mob.hasLineOfSight(player)).isEmpty();
+	}
+
 	/** Hunger and saturation restored, or 0 if it isn't food or is avoided. */
 	private static float score(ItemStack stack) {
 		FoodProperties food = stack.get(DataComponents.FOOD);
@@ -181,10 +249,21 @@ public final class AutoEat {
 
 		if (eating) {
 			if (HeldUse.isActive()) {
+				// Eating slows the player down: a hostile mob coming close stops the meal, to fight or get away. Not a
+				// golden apple eaten for its Regeneration, which is most needed in a fight.
+				if (player != null && !gapping && mobNearby(player, JuiceClient.CONFIG.autoEatMobRange)) {
+					HeldUse.cancel(client);
+					eating = false;
+					cooldown = COOLDOWN_TICKS;
+					waitingForMob = true;
+					player.sendOverlayMessage(Component.translatable("message.juiceclient.autoEat.mobNearby").withStyle(ChatFormatting.RED));
+				}
+
 				return;
 			}
 
 			eating = false;
+			gapping = false;
 			cooldown = COOLDOWN_TICKS;
 		}
 
@@ -200,7 +279,11 @@ public final class AutoEat {
 
 		JuiceClientConfig config = JuiceClient.CONFIG;
 
-		if (player == null || client.gameMode == null || !config.enabled || !config.autoEat || player.isSpectator() || player.getAbilities().instabuild) {
+		if (player == null || client.gameMode == null || !config.enabled || player.isSpectator() || player.getAbilities().instabuild) {
+			return;
+		}
+
+		if (gap(client, player, config) || !config.autoEat) {
 			return;
 		}
 
@@ -225,6 +308,18 @@ public final class AutoEat {
 		if (client.gui.screen() != null || player.isUsingItem() || client.gameMode.isDestroying() || SmartTool.isHoldingTool()) {
 			return;
 		}
+
+		// Nor with a hostile mob close by, as eating would slow the player down in front of it.
+		if (mobNearby(player, config.autoEatMobRange)) {
+			if (!waitingForMob) {
+				waitingForMob = true;
+				player.sendOverlayMessage(Component.translatable("message.juiceclient.autoEat.mobNearby").withStyle(ChatFormatting.RED));
+			}
+
+			return;
+		}
+
+		waitingForMob = false;
 
 		int slot = pick(player.getInventory(), hurt, foodLevel >= 20, player.hasEffect(MobEffects.REGENERATION));
 

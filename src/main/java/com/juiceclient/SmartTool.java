@@ -30,7 +30,8 @@ import net.minecraft.world.level.block.state.BlockState;
 
 /**
  * When the player starts mining a block, selects the best tool of the right kind in the hotbar: a pickaxe for stone
- * and ores, a shovel for dirt and sand, an axe for wood, a hoe for sculk, and shears or else a sword for cobwebs. A worse one of the same kind in hand is swapped too.
+ * and ores, a shovel for dirt and sand, an axe for wood, a hoe for sculk, shears or else a sword for cobwebs, and shears
+ * or else a bare hand for wool. A worse one of the same kind in hand is swapped too.
  * Ender chests and glass, which break into nothing useful otherwise, prefer a tool with Silk Touch. Boats get an axe.
  */
 public final class SmartTool {
@@ -52,7 +53,11 @@ public final class SmartTool {
 	private static final Set<Block> SCULK = Set.of(Blocks.SCULK, Blocks.SCULK_VEIN, Blocks.SCULK_CATALYST, Blocks.SCULK_SHRIEKER,
 			Blocks.SCULK_SENSOR, Blocks.CALIBRATED_SCULK_SENSOR);
 
+	/** Shears mine wool fast; any other tool is no faster than a hand, so a hand saves its durability. */
+	private static final Kind WOOL = new Kind(state -> state.is(BlockTags.WOOL), stack -> stack.is(Items.SHEARS), stack -> stack.is(Items.SHEARS));
+
 	private static final List<Kind> KINDS = List.of(
+			WOOL,
 			// Shears cut cobwebs quickly and keep the web; without them, a sword cuts them quickly too and gets the string.
 			new Kind(state -> state.is(Blocks.COBWEB), stack -> stack.is(Items.SHEARS) || stack.is(ItemTags.SWORDS), stack -> stack.is(Items.SHEARS)),
 			new Kind(state -> SCULK.contains(state.getBlock()), ItemTags.HOES),
@@ -113,7 +118,31 @@ public final class SmartTool {
 			}
 		}
 
+		// Wool without shears: a tool in hand would only wear for nothing, so a hand.
+		if (kind == WOOL && best < 0 && !WOOL.tools().test(inventory.getSelectedItem()) && inventory.getSelectedItem().isDamageableItem()) {
+			return handSlot(inventory);
+		}
+
 		return best;
+	}
+
+	/** An empty hotbar slot, or failing that one holding something that doesn't wear, or -1. */
+	private static int handSlot(Inventory inventory) {
+		int unworn = -1;
+
+		for (int slot = 0; slot < Inventory.getSelectionSize(); slot++) {
+			ItemStack stack = inventory.getItem(slot);
+
+			if (stack.isEmpty()) {
+				return slot;
+			}
+
+			if (unworn < 0 && !stack.isDamageableItem()) {
+				unworn = slot;
+			}
+		}
+
+		return unworn;
 	}
 
 	/**

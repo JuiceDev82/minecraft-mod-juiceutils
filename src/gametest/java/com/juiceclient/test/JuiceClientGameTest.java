@@ -31,6 +31,7 @@ import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.level.block.Block;
@@ -187,6 +188,8 @@ public class JuiceClientGameTest implements FabricClientGameTest {
 			run("DroppedItems", () -> testDroppedItems(context, server));
 			run("SmartTool", () -> testSmartTool(context, server));
 			run("AutoEat", () -> testAutoEat(context, server));
+			run("AutoEatMobs", () -> testAutoEatMobs(context, server));
+			run("AutoGap", () -> testAutoGap(context, server));
 			run("QuickUse", () -> testQuickUse(context, server));
 			run("AutoTotem", () -> testAutoTotem(context, server));
 			run("AutoArmor", () -> testAutoArmor(context, server));
@@ -614,6 +617,7 @@ public class JuiceClientGameTest implements FabricClientGameTest {
 		check(lines.stream().anyMatch(line -> line.startsWith("Tools: ") && line.contains("Auto Armor")), "Splash should group the tools: " + lines);
 		JuiceClientConfig allOff = new JuiceClientConfig();
 		allOff.showChunkHighlights = false;
+		allOff.espEnabled = false;
 		allOff.showBlockHighlights = false;
 		allOff.showTracers = false;
 		allOff.showLabels = false;
@@ -624,6 +628,7 @@ public class JuiceClientGameTest implements FabricClientGameTest {
 		allOff.autoTotem = false;
 		allOff.autoArmor = false;
 		allOff.autoDrop = false;
+		allOff.autoGap = false;
 		allOff.antiDrop = false;
 		allOff.sortButtons = false;
 		allOff.trajectories = false;
@@ -1560,6 +1565,141 @@ public class JuiceClientGameTest implements FabricClientGameTest {
 		return context.computeOnClient(client -> targets(JuiceClient.TRACKER.snapshot(camera, mode)));
 	}
 
+	private static void testAutoEatMobs(ClientGameTestContext context, TestServerContext server) {
+		check(context.computeOnClient(client -> JuiceClient.CONFIG.autoEatMobRange == 5), "Auto eat should wait for mobs within 5 blocks");
+		server.runCommand("setblock 8 99 8 minecraft:barrier");
+		server.runCommand("tp @a 8.5 100 8.5 -90 0");
+		server.runCommand("gamemode survival @a");
+		server.runCommand("clear @a");
+		server.runCommand("item replace entity @a hotbar.0 with minecraft:iron_sword");
+		server.runCommand("item replace entity @a hotbar.5 with minecraft:cooked_beef 8");
+		context.runOnClient(client -> client.player.getInventory().setSelectedSlot(0));
+		context.waitTicks(5);
+
+		// A zombie 3 blocks away holds off the meal.
+		server.runCommand("summon minecraft:zombie 11.5 100 8.5 {NoAI:1b,Silent:1b,PersistenceRequired:1b}");
+		context.waitTicks(5);
+		server.runOnServer(minecraftServer -> minecraftServer.getPlayerList().getPlayers().getFirst().getFoodData().setFoodLevel(10));
+		context.waitTicks(30);
+		check(context.computeOnClient(client -> !AutoEat.isEating() && client.player.getInventory().getItem(5).getCount() == 8), "Shouldn't eat with a zombie 3 blocks away");
+
+		// Gone, the meal goes ahead.
+		server.runCommand("kill @e[type=minecraft:zombie]");
+		context.waitFor(client -> AutoEat.isEating(), TIMEOUT_TICKS);
+		context.waitFor(client -> !AutoEat.isEating(), TIMEOUT_TICKS);
+		context.waitTicks(15);
+
+		// One coming close mid-meal stops it, and the sword is back in hand.
+		server.runOnServer(minecraftServer -> minecraftServer.getPlayerList().getPlayers().getFirst().getFoodData().setFoodLevel(10));
+		context.waitFor(client -> AutoEat.isEating(), TIMEOUT_TICKS);
+		server.runCommand("summon minecraft:zombie 10.5 100 8.5 {NoAI:1b,Silent:1b,PersistenceRequired:1b}");
+		context.waitFor(client -> !AutoEat.isEating(), TIMEOUT_TICKS);
+		context.waitTicks(5);
+		check(context.computeOnClient(client -> client.player.getInventory().getSelectedSlot() == 0 && !client.player.isUsingItem()),
+				"A zombie coming close should stop the meal, with the sword back in hand");
+		check(context.computeOnClient(client -> client.player.getInventory().getItem(5).getCount() == 7), "The stopped meal shouldn't be eaten");
+
+		// Behind a wall, it can't get at the player, so the meal goes ahead.
+		server.runOnServer(minecraftServer -> minecraftServer.getPlayerList().getPlayers().getFirst().getFoodData().setFoodLevel(20));
+		server.runCommand("kill @e[type=minecraft:zombie]");
+		server.runCommand("fill 10 99 6 10 103 11 minecraft:stone");
+		server.runCommand("summon minecraft:zombie 11.5 100 8.5 {NoAI:1b,Silent:1b,PersistenceRequired:1b}");
+		context.waitTicks(5);
+		server.runOnServer(minecraftServer -> minecraftServer.getPlayerList().getPlayers().getFirst().getFoodData().setFoodLevel(10));
+		context.waitFor(client -> AutoEat.isEating(), TIMEOUT_TICKS);
+		context.waitFor(client -> !AutoEat.isEating(), TIMEOUT_TICKS);
+		server.runCommand("fill 10 99 6 10 103 11 minecraft:air");
+		context.waitTicks(15);
+
+		// Further away than the range, it doesn't matter; nor with the range off.
+		server.runCommand("kill @e[type=minecraft:zombie]");
+		server.runOnServer(minecraftServer -> minecraftServer.getPlayerList().getPlayers().getFirst().getFoodData().setFoodLevel(10));
+		server.runCommand("summon minecraft:zombie 16.5 100 8.5 {NoAI:1b,Silent:1b,PersistenceRequired:1b}");
+		context.waitFor(client -> AutoEat.isEating(), TIMEOUT_TICKS);
+		context.waitFor(client -> !AutoEat.isEating(), TIMEOUT_TICKS);
+		server.runCommand("kill @e[type=minecraft:zombie]");
+		context.waitTicks(15);
+		context.runOnClient(client -> JuiceClient.CONFIG.autoEatMobRange = 0);
+		server.runCommand("summon minecraft:zombie 10.5 100 8.5 {NoAI:1b,Silent:1b,PersistenceRequired:1b}");
+		server.runOnServer(minecraftServer -> minecraftServer.getPlayerList().getPlayers().getFirst().getFoodData().setFoodLevel(10));
+		context.waitFor(client -> AutoEat.isEating(), TIMEOUT_TICKS);
+		context.waitFor(client -> !AutoEat.isEating(), TIMEOUT_TICKS);
+
+		context.runOnClient(client -> JuiceClient.CONFIG.autoEatMobRange = 5);
+		server.runCommand("kill @e[type=minecraft:zombie]");
+		server.runOnServer(minecraftServer -> minecraftServer.getPlayerList().getPlayers().getFirst().getFoodData().setFoodLevel(20));
+		server.runCommand("clear @a");
+		server.runCommand("gamemode spectator @a");
+		server.runCommand("setblock 8 99 8 minecraft:air");
+		context.waitTicks(5);
+	}
+
+	private static void testAutoGap(ClientGameTestContext context, TestServerContext server) {
+		check(context.computeOnClient(client -> JuiceClient.CONFIG.autoGap && JuiceClient.CONFIG.autoGapHealth == 5), "Auto gap should start on, at 5 hearts");
+		server.runCommand("setblock 8 99 8 minecraft:barrier");
+		server.runCommand("tp @a 8.5 100 8.5 -90 0");
+		server.runCommand("gamemode survival @a");
+		server.runCommand("clear @a");
+		server.runCommand("effect clear @a");
+		server.runCommand("item replace entity @a hotbar.0 with minecraft:iron_sword");
+		server.runCommand("item replace entity @a hotbar.4 with minecraft:enchanted_golden_apple 2");
+		server.runCommand("item replace entity @a hotbar.6 with minecraft:golden_apple 2");
+		// Auto Eat off, and a zombie close by: neither holds off a golden apple.
+		context.runOnClient(client -> {
+			client.player.getInventory().setSelectedSlot(0);
+			JuiceClient.CONFIG.autoEat = false;
+		});
+		server.runCommand("summon minecraft:zombie 10.5 100 8.5 {NoAI:1b,Silent:1b,PersistenceRequired:1b}");
+		context.waitTicks(5);
+
+		// Above 5 hearts, nothing.
+		server.runOnServer(minecraftServer -> minecraftServer.getPlayerList().getPlayers().getFirst().setHealth(12F));
+		context.waitTicks(20);
+		check(context.computeOnClient(client -> !AutoEat.isEating() && client.player.getInventory().getItem(6).getCount() == 2), "Shouldn't eat a golden apple above 5 hearts");
+
+		// At 4 hearts, the golden apple first, then the sword is back.
+		server.runOnServer(minecraftServer -> minecraftServer.getPlayerList().getPlayers().getFirst().setHealth(8F));
+		context.waitFor(client -> AutoEat.isEating(), TIMEOUT_TICKS);
+		check(context.computeOnClient(client -> client.player.getInventory().getSelectedSlot() == 6), "The golden apple should come before the enchanted one");
+		context.waitFor(client -> !AutoEat.isEating(), TIMEOUT_TICKS);
+		context.waitTicks(10);
+		check(context.computeOnClient(client -> client.player.getInventory().getItem(6).getCount() == 1 && client.player.getInventory().getSelectedSlot() == 0
+				&& client.player.hasEffect(net.minecraft.world.effect.MobEffects.REGENERATION)), "One golden apple should be eaten, with Regeneration, and the sword back");
+
+		// With Regeneration still going, no more.
+		server.runOnServer(minecraftServer -> minecraftServer.getPlayerList().getPlayers().getFirst().setHealth(6F));
+		context.waitTicks(20);
+		check(context.computeOnClient(client -> client.player.getInventory().getItem(6).getCount() == 1 && !AutoEat.isEating()), "Shouldn't eat another with Regeneration on");
+
+		// With no golden apple left, the enchanted one.
+		server.runCommand("effect clear @a");
+		server.runCommand("item replace entity @a hotbar.6 with minecraft:air");
+		server.runOnServer(minecraftServer -> minecraftServer.getPlayerList().getPlayers().getFirst().setHealth(6F));
+		context.waitFor(client -> AutoEat.isEating(), TIMEOUT_TICKS);
+		check(context.computeOnClient(client -> client.player.getInventory().getSelectedSlot() == 4), "With no golden apple, the enchanted one should be eaten");
+		context.waitFor(client -> !AutoEat.isEating(), TIMEOUT_TICKS);
+
+		// Off, nothing.
+		server.runCommand("effect clear @a");
+		context.runOnClient(client -> JuiceClient.CONFIG.autoGap = false);
+		server.runOnServer(minecraftServer -> minecraftServer.getPlayerList().getPlayers().getFirst().setHealth(6F));
+		context.waitTicks(20);
+		check(context.computeOnClient(client -> client.player.getInventory().getItem(4).getCount() == 1 && !AutoEat.isEating()), "Auto gap shouldn't act while off");
+
+		// Back on only once health is full again and the apples are gone, so none is eaten on the way out.
+		server.runCommand("kill @e[type=minecraft:zombie]");
+		server.runCommand("effect clear @a");
+		server.runOnServer(minecraftServer -> minecraftServer.getPlayerList().getPlayers().getFirst().setHealth(20F));
+		server.runCommand("clear @a");
+		server.runCommand("gamemode spectator @a");
+		server.runCommand("setblock 8 99 8 minecraft:air");
+		context.waitTicks(5);
+		context.runOnClient(client -> {
+			JuiceClient.CONFIG.autoGap = true;
+			JuiceClient.CONFIG.autoEat = true;
+		});
+	}
+
 	private static void testItemLabelDistance() {
 		String label = com.juiceclient.JuiceClientRenderer.itemLabel("Diamond x3", 12.4);
 		check(label.equals("Diamond x3 · 12m"), "Item labels should end with the distance: " + label);
@@ -1581,6 +1721,21 @@ public class JuiceClientGameTest implements FabricClientGameTest {
 		connection.waitForChunksRender();
 		context.waitTicks(20);
 		context.takeScreenshot("juiceclient_on");
+
+		// The ESP switch off takes the highlights, tracers and labels of finds with it, but not the rest.
+		context.runOnClient(client -> JuiceClient.CONFIG.espEnabled = false);
+		context.waitTicks(5);
+		context.takeScreenshot("juiceclient_esp_off");
+		check(context.computeOnClient(client -> com.juiceclient.ModuleSplash.groups(JuiceClient.CONFIG, false).stream()
+				.noneMatch(group -> group.title().getString().equals("Block and Entity ESP"))), "The splash shouldn't list ESP while it's off");
+		context.runOnClient(client -> {
+			JuiceClient.CONFIG.espEnabled = true;
+			check(SectionToggle.BASES.toggle(JuiceClient.CONFIG) == false && !JuiceClient.CONFIG.espEnabled, "The ESP key should turn the switch off");
+			check(SectionToggle.BASES.toggle(JuiceClient.CONFIG) && JuiceClient.CONFIG.espEnabled && JuiceClient.CONFIG.showChunkHighlights,
+					"The ESP key should turn it back on as it was");
+			SectionToggle.forgetAll();
+		});
+		context.waitTicks(5);
 
 		context.runOnClient(client -> JuiceClient.CONFIG.showChunkHighlights = false);
 		context.waitTicks(5);
@@ -1640,7 +1795,7 @@ public class JuiceClientGameTest implements FabricClientGameTest {
 		server.runCommand("setblock 9 100 7 minecraft:oak_log");
 		server.runCommand("setblock 9 101 8 minecraft:diamond_ore");
 		server.runCommand("setblock 9 101 9 minecraft:glass");
-		server.runCommand("setblock 9 101 7 minecraft:sculk");
+		server.runCommand("setblock 9 101 7 minecraft:sculk_catalyst");
 		server.runCommand("setblock 9 102 8 minecraft:oak_leaves");
 		// The torch stands in for a sword, gone back to after each block.
 		context.runOnClient(client -> client.player.getInventory().setSelectedSlot(0));
@@ -1655,11 +1810,38 @@ public class JuiceClientGameTest implements FabricClientGameTest {
 		check(mineWith(context, server, new BlockPos(9, 100, 7)) == 6, "Wood should select an axe that won't break");
 		check(mineWith(context, server, new BlockPos(9, 101, 9)) == 0, "Glass needs no tool, so the slot shouldn't change");
 		check(mineWith(context, server, new BlockPos(9, 102, 8)) == 0, "Leaves shouldn't select the hoe");
-		check(mineWith(context, server, new BlockPos(9, 101, 7)) == 8, "Sculk should select the hoe");
+		check(mineWith(context, server, new BlockPos(9, 101, 7)) == 8, "A sculk catalyst should select the hoe");
 
 		// Without Silk Touch anywhere, glass keeps what's in hand. With it, ender chests and glass take the Silk Touch
 		// pickaxe over faster ones, though stone still takes the fastest.
 		check(mineWith(context, server, new BlockPos(9, 101, 9)) == 0, "Glass without a Silk Touch tool shouldn't change the slot");
+
+		// Wool: with no shears, a tool in hand goes for a hand, here the torch as the hotbar is full; something that
+		// doesn't wear stays. Shears come first whenever there are some.
+		BlockState wool = Blocks.WOOL.white().defaultBlockState();
+		SmartTool.Enchants noEnchants = (enchantment, stack) -> 0;
+		check(context.computeOnClient(client -> {
+			Inventory inventory = client.player.getInventory();
+			inventory.setSelectedSlot(1);
+			int fromShovel = SmartTool.pick(inventory, wool, noEnchants);
+			inventory.setSelectedSlot(0);
+			return fromShovel == 0 && SmartTool.pick(inventory, wool, noEnchants) == -1;
+		}), "Wool without shears should switch a tool for a hand, and keep a hand");
+		server.runCommand("item replace entity @a hotbar.6 with minecraft:air");
+		context.waitTicks(5);
+		check(context.computeOnClient(client -> {
+			Inventory inventory = client.player.getInventory();
+			inventory.setSelectedSlot(1);
+			int empty = SmartTool.pick(inventory, wool, noEnchants);
+			inventory.setSelectedSlot(0);
+			return empty == 6;
+		}), "Wool without shears should switch a tool for an empty slot first");
+		server.runCommand("item replace entity @a hotbar.6 with minecraft:shears");
+		server.runCommand("setblock 9 102 9 minecraft:white_wool");
+		context.waitTicks(5);
+		check(mineWith(context, server, new BlockPos(9, 102, 9)) == 6, "Wool should select the shears");
+		server.runCommand("item replace entity @a hotbar.6 with minecraft:stone_axe");
+		context.waitTicks(5);
 
 		// Mining on from one block to another switches again, and goes back to the first slot at the end.
 		context.runOnClient(client -> client.gameMode.startDestroyBlock(new BlockPos(9, 100, 8), net.minecraft.core.Direction.WEST));
@@ -1761,6 +1943,8 @@ public class JuiceClientGameTest implements FabricClientGameTest {
 
 	private static void testAutoEat(ClientGameTestContext context, TestServerContext server) {
 		check(context.computeOnClient(client -> JuiceClient.CONFIG.autoEat && JuiceClient.CONFIG.autoEatHunger == 14), "Auto eat should start on, at 14");
+		// Auto Gap would eat golden apples before the food these checks are about.
+		context.runOnClient(client -> JuiceClient.CONFIG.autoGap = false);
 		server.runCommand("setblock 8 99 8 minecraft:barrier");
 		server.runCommand("tp @a 8.5 100 8.5 -90 0");
 		server.runCommand("gamemode survival @a");
@@ -1855,6 +2039,7 @@ public class JuiceClientGameTest implements FabricClientGameTest {
 		server.runCommand("gamemode spectator @a");
 		server.runCommand("setblock 8 99 8 minecraft:air");
 		server.runCommand("tp @a 8.5 100 8.5 -90 0");
+		context.runOnClient(client -> JuiceClient.CONFIG.autoGap = true);
 		context.waitTicks(5);
 	}
 
@@ -3387,10 +3572,11 @@ public class JuiceClientGameTest implements FabricClientGameTest {
 			imported.labelSize = 120;
 			imported.showTracers = false;
 			imported.showChunkHighlights = false;
+			imported.espEnabled = false;
 			imported.save();
 			JuiceClientConfig reloaded = JuiceClientConfig.load(dir);
 			check(!reloaded.enabled && reloaded.tracerMode == TracerMode.NEAREST_CHUNK && reloaded.lineWidth == 5.0F, "Settings lost on reload");
-			check(!reloaded.showTracers && !reloaded.showChunkHighlights, "Visibility toggles lost on reload");
+			check(!reloaded.showTracers && !reloaded.showChunkHighlights && !reloaded.espEnabled, "Visibility toggles lost on reload");
 			check(reloaded.freeLookSpeed == 42F, "Free look speed lost on reload");
 			check(reloaded.labelSize == 120, "Label size lost on reload: " + reloaded.labelSize);
 			check(reloaded.playerArgb() == 0xAABBCCDD, "Color lost on reload");
@@ -3421,6 +3607,9 @@ public class JuiceClientGameTest implements FabricClientGameTest {
 			reloaded.autoEat = false;
 			reloaded.autoEatHunger = 6;
 			reloaded.autoEatHealth = 30;
+			reloaded.autoEatMobRange = 9;
+			reloaded.autoGap = false;
+			reloaded.autoGapHealth = 3;
 			reloaded.quickUseAction = QuickUseAction.POTION;
 			reloaded.takeAll = false;
 			reloaded.autoTotem = false;
@@ -3482,7 +3671,8 @@ public class JuiceClientGameTest implements FabricClientGameTest {
 			check(restored.priority == 3 && withRules.maxBases == 25, "Priority or base limit lost on reload");
 			check(withRules.showItems && withRules.itemMode == ItemMode.MOB_DROPS && !withRules.showItemLabels, "Item settings lost on reload");
 			check(!withRules.smartTool && withRules.smartToolDelay == 20, "Smart tool settings lost on reload");
-			check(!withRules.autoEat && withRules.autoEatHunger == 6 && withRules.autoEatHealth == 30, "Auto eat settings lost on reload");
+			check(!withRules.autoEat && withRules.autoEatHunger == 6 && withRules.autoEatHealth == 30 && withRules.autoEatMobRange == 9 && !withRules.autoGap && withRules.autoGapHealth == 3,
+					"Auto eat settings lost on reload");
 			check(withRules.quickUseAction == QuickUseAction.POTION, "Quick use action lost on reload");
 			check(!withRules.autoTotem && withRules.autoTotemDelay == 40 && withRules.autoTotemHealth == 7 && !withRules.autoArmor && !withRules.autoDrop && withRules.isAutoDropListed(Items.COBBLESTONE) && !withRules.isAutoDropListed(Items.DIRT)
 					&& !withRules.antiDrop && withRules.isAntiDropListed(Items.DIAMOND_SWORD) && !withRules.isAntiDropListed(Items.DIRT) && !withRules.autoWeapon && withRules.autoWeaponReturn == 0 && !withRules.autoEatResupply, "Auto totem settings lost on reload");
@@ -3645,13 +3835,14 @@ public class JuiceClientGameTest implements FabricClientGameTest {
 		config.autoTotem = false;
 		config.autoArmor = false;
 		config.autoDrop = false;
+		config.autoGap = false;
 		config.antiDrop = false;
 		config.autoWeapon = false;
 		config.sortButtons = false;
 		config.trajectories = false;
 		config.autoClutch = false;
 		check(SectionToggle.TOOLS.toggle(config) && config.smartTool && config.autoEat && config.takeAll && config.autoArmor && config.autoWeapon && config.sortButtons
-				&& config.trajectories && config.autoDrop && config.antiDrop && config.autoClutch, "Tools should all turn on");
+				&& config.trajectories && config.autoDrop && config.antiDrop && config.autoClutch && config.autoGap, "Tools should all turn on");
 		SectionToggle.forgetAll();
 	}
 

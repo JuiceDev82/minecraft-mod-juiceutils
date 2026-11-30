@@ -124,6 +124,13 @@ public final class HeldUse {
 		watchTicks = WATCH_TICKS;
 	}
 
+	/** Stops using the item now, going back to the slot from before. */
+	public static void cancel(Minecraft client) {
+		if (active) {
+			stop(client);
+		}
+	}
+
 	/** Called each client tick. Returns whether an item finished being used, or was interrupted, this tick. */
 	public static boolean tick(Minecraft client) {
 		if (!active) {

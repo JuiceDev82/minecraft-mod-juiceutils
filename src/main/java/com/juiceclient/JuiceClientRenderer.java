@@ -184,7 +184,8 @@ public final class JuiceClientRenderer {
 	}
 
 	public void render() {
-		boolean showBases = !this.highlights.isEmpty() && (this.config.showChunkHighlights || this.config.showTracers || this.config.showBlockHighlights);
+		boolean esp = this.config.espEnabled;
+		boolean showBases = esp && !this.highlights.isEmpty() && (this.config.showChunkHighlights || this.config.showTracers || this.config.showBlockHighlights);
 
 		if (!showBases && this.players.isEmpty() && this.trajectory == null) {
 			return;
@@ -206,7 +207,7 @@ public final class JuiceClientRenderer {
 				widthPerDepth
 		);
 
-		for (ChunkHighlight highlight : this.highlights) {
+		for (ChunkHighlight highlight : esp ? this.highlights : List.<ChunkHighlight>of()) {
 			if (this.config.showChunkHighlights) {
 				this.addChunkHighlight(lines, highlight, cameraState.pos);
 			}
@@ -216,7 +217,7 @@ public final class JuiceClientRenderer {
 			}
 		}
 
-		if (this.config.showBlockHighlights) {
+		if (esp && this.config.showBlockHighlights) {
 			for (BlockMark mark : this.blockMarks) {
 				this.addBlockHighlight(lines, mark, cameraState.pos);
 			}
@@ -326,7 +327,7 @@ public final class JuiceClientRenderer {
 			return config.showItems && renderer.outlinedItems.contains(entity.getId()) ? config.itemArgb() & 0xFFFFFF : -1;
 		}
 
-		BaseRule rule = config.showBlockHighlights ? renderer.entityMarks.get(entity.blockPosition().asLong()) : null;
+		BaseRule rule = config.espEnabled && config.showBlockHighlights ? renderer.entityMarks.get(entity.blockPosition().asLong()) : null;
 		return rule != null && config.matches(rule, BaseTracker.find(entity)) ? rule.colorArgb() & 0xFFFFFF : -1;
 	}
 
@@ -528,7 +529,7 @@ public final class JuiceClientRenderer {
 			return;
 		}
 
-		boolean chunkLabels = this.config.showLabels && !this.labelled.isEmpty();
+		boolean chunkLabels = this.config.espEnabled && this.config.showLabels && !this.labelled.isEmpty();
 		boolean itemLabels = this.config.showItems && this.config.showItemLabels && !this.items.isEmpty();
 		boolean nameTagLabels = this.config.nameTags && !this.nameTags.isEmpty();
 

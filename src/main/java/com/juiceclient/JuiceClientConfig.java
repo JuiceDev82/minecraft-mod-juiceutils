@@ -37,6 +37,8 @@ public final class JuiceClientConfig {
 	public static final int MAX_SMART_TOOL_DELAY = 40;
 	public static final int MAX_AUTO_EAT_HUNGER = 19;
 	public static final int MAX_AUTO_EAT_HEALTH = 95;
+	public static final int MAX_AUTO_EAT_MOB_RANGE = 16;
+	public static final int MAX_AUTO_GAP_HEALTH = 10;
 	public static final int MAX_TAKE_ALL_DELAY = 10;
 	public static final int MAX_AUTO_TOTEM_DELAY = 100;
 	public static final int MAX_AUTO_TOTEM_HEALTH = 10;
@@ -121,6 +123,8 @@ public final class JuiceClientConfig {
 	);
 
 	public boolean enabled = true;
+	/** The whole Block and Entity ESP section: highlights, tracers and labels of finds. */
+	public boolean espEnabled = true;
 	public boolean showChunkHighlights = true;
 	public boolean showTracers = true;
 	public TracerMode tracerMode = TracerMode.NEAREST_PER_CHUNK;
@@ -192,6 +196,11 @@ public final class JuiceClientConfig {
 	public int autoEatHunger = 14;
 	/** Also eats once health is below this percent of the maximum. 0 turns it off. */
 	public int autoEatHealth = 50;
+	/** Auto Eat waits while a hostile mob is within this many blocks; 0 for never. */
+	public int autoEatMobRange = 5;
+	/** Eats a golden apple at or below {@link #autoGapHealth} hearts, for its Regeneration. */
+	public boolean autoGap = true;
+	public int autoGapHealth = 5;
 	/** How many bases are shown, the highest priority and then the nearest. Above {@link #MAX_BASES_LIMIT} means all. */
 	public int maxBases = 10;
 	/** Percent. Each rule's color fills its highlight at this opacity, and more for busier chunks. */
@@ -295,6 +304,7 @@ public final class JuiceClientConfig {
 	public static JuiceClientConfig fromProperties(Properties properties) {
 		JuiceClientConfig config = new JuiceClientConfig();
 		config.enabled = Boolean.parseBoolean(properties.getProperty("enabled", String.valueOf(config.enabled)));
+		config.espEnabled = Boolean.parseBoolean(properties.getProperty("espEnabled", String.valueOf(config.espEnabled)));
 		config.showChunkHighlights = Boolean.parseBoolean(properties.getProperty("showChunkHighlights", String.valueOf(config.showChunkHighlights)));
 		config.showTracers = Boolean.parseBoolean(properties.getProperty("showTracers", String.valueOf(config.showTracers)));
 		config.tracerMode = readTracerMode(properties);
@@ -379,6 +389,9 @@ public final class JuiceClientConfig {
 		config.autoEatResupply = Boolean.parseBoolean(properties.getProperty("autoEatResupply", String.valueOf(config.autoEatResupply)));
 		config.autoEatHunger = Mth.clamp(readInt(properties, "autoEatHunger", config.autoEatHunger), 1, MAX_AUTO_EAT_HUNGER);
 		config.autoEatHealth = Mth.clamp(readInt(properties, "autoEatHealth", config.autoEatHealth), 0, MAX_AUTO_EAT_HEALTH);
+		config.autoEatMobRange = Mth.clamp(readInt(properties, "autoEatMobRange", config.autoEatMobRange), 0, MAX_AUTO_EAT_MOB_RANGE);
+		config.autoGap = Boolean.parseBoolean(properties.getProperty("autoGap", String.valueOf(config.autoGap)));
+		config.autoGapHealth = Mth.clamp(readInt(properties, "autoGapHealth", config.autoGapHealth), 1, MAX_AUTO_GAP_HEALTH);
 		config.maxBases = Mth.clamp(readInt(properties, "maxBases", config.maxBases), 1, MAX_BASES_LIMIT + 1);
 		config.fillOpacity = Mth.clamp(readInt(properties, "fillOpacity", config.fillOpacity), 0, 100);
 		config.hostileMobColor = properties.getProperty("hostileMobColor", config.hostileMobColor);
@@ -574,6 +587,7 @@ public final class JuiceClientConfig {
 	public Properties toProperties() {
 		Properties properties = new Properties();
 		properties.setProperty("enabled", String.valueOf(this.enabled));
+		properties.setProperty("espEnabled", String.valueOf(this.espEnabled));
 		properties.setProperty("showChunkHighlights", String.valueOf(this.showChunkHighlights));
 		properties.setProperty("showTracers", String.valueOf(this.showTracers));
 		properties.setProperty("tracerMode", this.tracerMode.name());
@@ -631,6 +645,9 @@ public final class JuiceClientConfig {
 		properties.setProperty("nameTagBlocks", String.join(",", this.nameTagBlockIds));
 		properties.setProperty("autoEatHunger", String.valueOf(this.autoEatHunger));
 		properties.setProperty("autoEatHealth", String.valueOf(this.autoEatHealth));
+		properties.setProperty("autoEatMobRange", String.valueOf(this.autoEatMobRange));
+		properties.setProperty("autoGap", String.valueOf(this.autoGap));
+		properties.setProperty("autoGapHealth", String.valueOf(this.autoGapHealth));
 		properties.setProperty("maxBases", String.valueOf(this.maxBases));
 		properties.setProperty("xrayBlocks", String.join(",", this.xrayBlockIds));
 		properties.setProperty("fillOpacity", String.valueOf(this.fillOpacity));
