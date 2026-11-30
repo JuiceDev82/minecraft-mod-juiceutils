@@ -79,6 +79,9 @@ public final class AutoEat {
 
 			if (hurt && goldenApple) {
 				score += GOLDEN_APPLE_BONUS;
+			} else if (goldenApple && score > 0F) {
+				// Just hungry: kept for when they're needed, as Auto Gap keeps one in the hotbar for that.
+				score = GOLDEN_APPLE_LAST;
 			}
 
 			if (score > bestScore) {
@@ -94,18 +97,24 @@ public final class AutoEat {
 	 * With no food in the hotbar, moves the best from the rest of the inventory into it: to the slot last eaten from if
 	 * that's empty, otherwise the first empty one. Returns whether it moved something. Golden apples only come down
 	 * when there's no other food, being worth saving, and enchanted golden apples only when there's nothing else at all.
+	 * Golden apples in the hotbar don't count as food here, so other food still comes down next to them.
 	 */
 	private static boolean resupply(Minecraft client, LocalPlayer player) {
 		Inventory inventory = player.getInventory();
 
-		if (hasHotbarFood(inventory) || client.gui.screen() != null || !player.inventoryMenu.getCarried().isEmpty() || player.isUsingItem()) {
+		if (!canMoveItems(client, player)) {
 			return false;
 		}
 
 		int from = pickStored(inventory);
+
+		if (from < 0 || (isGoldenApple(inventory.getItem(from)) ? hasHotbarFood(inventory) : hasHotbarMeal(inventory))) {
+			return false;
+		}
+
 		int to = resupplySlot(inventory, lastFoodSlot);
 
-		if (from < 0 || to < 0) {
+		if (to < 0) {
 			return false;
 		}
 
@@ -129,6 +138,77 @@ public final class AutoEat {
 		}
 
 		return false;
+	}
+
+	/** Whether the hotbar holds food other than golden apples. */
+	public static boolean hasHotbarMeal(Inventory inventory) {
+		for (int slot = 0; slot < Inventory.getSelectionSize(); slot++) {
+			ItemStack stack = inventory.getItem(slot);
+
+			if (score(stack) > 0F && !isGoldenApple(stack)) {
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	private static boolean isGoldenApple(ItemStack stack) {
+		return stack.is(Items.GOLDEN_APPLE) || stack.is(Items.ENCHANTED_GOLDEN_APPLE);
+	}
+
+	/**
+	 * Whether items can be moved around the inventory now. Not while walking or running: many anticheats take a click
+	 * in the inventory while moving as cheating and hold the player back, so it waits until they stand still.
+	 */
+	private static boolean canMoveItems(Minecraft client, LocalPlayer player) {
+		return client.gui.screen() == null && player.inventoryMenu.getCarried().isEmpty() && !player.isUsingItem() && !AutoTotem.isMoving(player);
+	}
+
+	/**
+	 * Auto Gap keeps a golden apple in the hotbar, so that one is there when needed in a fight without moving items while
+	 * running. Without one, it brings one down from the inventory into an empty hotbar slot, once the player stands
+	 * still: a golden apple, or an enchanted one when there's no other. Returns whether it moved one.
+	 */
+	private static boolean stockGap(Minecraft client, LocalPlayer player) {
+		Inventory inventory = player.getInventory();
+
+		if (pickGap(inventory) >= 0 || !canMoveItems(client, player)) {
+			return false;
+		}
+
+		int from = pickStoredGap(inventory);
+		int to = resupplySlot(inventory, -1);
+
+		if (from < 0 || to < 0) {
+			return false;
+		}
+
+		ItemStack apple = inventory.getItem(from).copy();
+		client.gameMode.handleContainerInput(player.inventoryMenu.containerId, from, to, ContainerInput.SWAP, player);
+		InventoryClicks.finish(client, player);
+		player.sendOverlayMessage(Component.translatable("message.juiceclient.autoGap.stocked", apple.getHoverName()).withStyle(ChatFormatting.GOLD));
+		cooldown = COOLDOWN_TICKS;
+		return true;
+	}
+
+	/** The main inventory slot of a golden apple, or failing that an enchanted golden apple, or -1. */
+	public static int pickStoredGap(Inventory inventory) {
+		int enchanted = -1;
+
+		for (int slot = Inventory.getSelectionSize(); slot < Inventory.INVENTORY_SIZE; slot++) {
+			ItemStack stack = inventory.getItem(slot);
+
+			if (stack.is(Items.GOLDEN_APPLE)) {
+				return slot;
+			}
+
+			if (enchanted < 0 && stack.is(Items.ENCHANTED_GOLDEN_APPLE)) {
+				enchanted = slot;
+			}
+		}
+
+		return enchanted;
 	}
 
 	/** The main inventory slot of the best food to bring down to the hotbar, golden apples last, or -1. */
@@ -283,7 +363,7 @@ public final class AutoEat {
 			return;
 		}
 
-		if (gap(client, player, config) || !config.autoEat) {
+		if (gap(client, player, config) || (config.autoGap && stockGap(client, player)) || !config.autoEat) {
 			return;
 		}
 

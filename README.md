@@ -37,11 +37,13 @@ Because the mod is client-only, it works on any server. The server doesn't need 
   prefers Silk Touch for glass and ender chests, uses shears (or else a sword) on cobwebs, shears (or else your hand,
   to save durability) on wool and an axe on boats, and switches back to your previous item when you let go.
 - **Auto Eat:** eats the best food in your hotbar when your hunger drops to a level you choose, or when your health is
-  low. When your hotbar runs out of food, it moves the best food from the rest of your inventory into it. While a hostile
+  low. When your hotbar runs out of food, it moves the best food from the rest of your inventory into it once you stand
+  still, as moving items while running gets you held back on many servers. While a hostile
   mob is within 5 blocks, by default, and not behind a wall, it waits, and stops a meal it's eating, as eating slows you down.
 - **Auto Gap:** at or below 5 hearts, by default, without Regeneration, eats a golden apple from your hotbar for its
   Regeneration, then goes back to your slot. An enchanted golden apple is only eaten when there's no golden apple. It
-  doesn't wait for mobs nearby.
+  doesn't wait for mobs nearby. When your hotbar has none, one is moved into an empty hotbar slot from your inventory
+  while you stand still, so it's ready in a fight. Auto Eat only eats golden apples for hunger when there's no other food.
 - **Auto Totem:** keeps a totem of undying in your offhand, waiting a time you choose after one pops. A shield in your
   offhand stays until you take it out, unless your health drops below a level you choose. Then the shield goes back
   once your health and hunger are full again, at least 15 seconds have passed and you're standing still. If the server

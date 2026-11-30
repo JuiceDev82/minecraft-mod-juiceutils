@@ -1686,6 +1686,36 @@ public class JuiceClientGameTest implements FabricClientGameTest {
 		context.waitTicks(20);
 		check(context.computeOnClient(client -> client.player.getInventory().getItem(4).getCount() == 1 && !AutoEat.isEating()), "Auto gap shouldn't act while off");
 
+		// With none in the hotbar, a golden apple comes down from the inventory, ahead of the enchanted one, but not while
+		// running, as anticheats hold back a player moving items while moving.
+		server.runCommand("effect clear @a");
+		server.runOnServer(minecraftServer -> minecraftServer.getPlayerList().getPlayers().getFirst().setHealth(20F));
+		server.runCommand("item replace entity @a hotbar.4 with minecraft:air");
+		server.runCommand("fill 8 99 8 30 99 8 minecraft:barrier");
+		server.runCommand("item replace entity @a inventory.5 with minecraft:enchanted_golden_apple");
+		server.runCommand("item replace entity @a inventory.9 with minecraft:golden_apple 3");
+		context.waitTicks(5);
+		context.runOnClient(client -> JuiceClient.CONFIG.autoGap = true);
+
+		for (int tick = 0; tick < 30; tick++) {
+			context.runOnClient(client -> client.player.setDeltaMovement(0.2, client.player.getDeltaMovement().y, 0));
+			context.waitTicks(1);
+		}
+
+		check(context.computeOnClient(client -> hotbarSlotOf(client.player.getInventory(), Items.GOLDEN_APPLE) < 0
+				&& client.player.getInventory().getItem(18).is(Items.GOLDEN_APPLE)), "A golden apple shouldn't be moved while running");
+		context.waitFor(client -> hotbarSlotOf(client.player.getInventory(), Items.GOLDEN_APPLE) >= 0, TIMEOUT_TICKS);
+		int stocked = context.computeOnClient(client -> hotbarSlotOf(client.player.getInventory(), Items.GOLDEN_APPLE));
+		context.waitTicks(20);
+		check(server.computeOnServer(minecraftServer -> {
+			var inventory = minecraftServer.getPlayerList().getPlayers().getFirst().getInventory();
+			return inventory.getItem(stocked).is(Items.GOLDEN_APPLE) && inventory.getItem(stocked).getCount() == 3 && inventory.getItem(18).isEmpty()
+					&& inventory.getItem(14).is(Items.ENCHANTED_GOLDEN_APPLE) && inventory.getItem(0).is(Items.IRON_SWORD);
+		}), "Once standing still, the golden apples should be in the hotbar, and the enchanted one left");
+		check(context.computeOnClient(client -> !AutoEat.isEating() && client.player.getInventory().getSelectedSlot() == 0), "A stocked golden apple shouldn't be eaten at full health");
+		server.runCommand("tp @a 8.5 100 8.5 -90 0");
+		server.runCommand("fill 9 99 8 30 99 8 minecraft:air");
+
 		// Back on only once health is full again and the apples are gone, so none is eaten on the way out.
 		server.runCommand("kill @e[type=minecraft:zombie]");
 		server.runCommand("effect clear @a");
@@ -1999,7 +2029,9 @@ public class JuiceClientGameTest implements FabricClientGameTest {
 		check(context.computeOnClient(client -> !AutoEat.isEating() && client.player.getInventory().getItem(3).getCount() == 8
 				&& client.player.getInventory().getItem(8).getCount() == 8), "Rotten flesh and enchanted golden apples shouldn't be eaten");
 
-		// Hurt, with a full hunger bar, only a golden apple can be eaten, and is. Once it's healing, no more.
+		// Hurt, with a full hunger bar, only a golden apple can be eaten, and is. Once it's healing, no more. Full before the
+		// bread is back, or it would be eaten for hunger.
+		server.runOnServer(minecraftServer -> minecraftServer.getPlayerList().getPlayers().getFirst().getFoodData().setFoodLevel(20));
 		server.runCommand("item replace entity @a hotbar.4 with minecraft:bread 8");
 		server.runCommand("item replace entity @a hotbar.6 with minecraft:golden_apple 8");
 		// Still healing from the golden apple eaten above.
@@ -2622,6 +2654,8 @@ public class JuiceClientGameTest implements FabricClientGameTest {
 
 	private static void testFoodResupply(ClientGameTestContext context, TestServerContext server) {
 		check(context.computeOnClient(client -> JuiceClient.CONFIG.autoEatResupply), "Food resupply should start on");
+		// Auto Gap would bring golden apples down ahead of time; this is about food.
+		context.runOnClient(client -> JuiceClient.CONFIG.autoGap = false);
 		server.runCommand("setblock 8 99 8 minecraft:barrier");
 		server.runCommand("tp @a 8.5 100 8.5 -90 0");
 		server.runCommand("gamemode survival @a");
@@ -2676,6 +2710,28 @@ public class JuiceClientGameTest implements FabricClientGameTest {
 		check(context.computeOnClient(client -> client.player.getInventory().countItem(Items.ENCHANTED_GOLDEN_APPLE) == 2
 				&& (client.player.getInventory().getItem(13).is(Items.ENCHANTED_GOLDEN_APPLE) || client.player.getInventory().getItem(29).is(Items.ENCHANTED_GOLDEN_APPLE))),
 				"Only one enchanted golden apple should come down");
+
+		// A golden apple in the hotbar, as Auto Gap keeps one, doesn't stop other food coming down, but not while running.
+		server.runCommand("clear @a");
+		server.runCommand("item replace entity @a hotbar.2 with minecraft:golden_apple");
+		server.runCommand("fill 8 99 8 30 99 8 minecraft:barrier");
+		context.waitTicks(5);
+
+		// Already running when the bread turns up.
+		for (int tick = 0; tick < 30; tick++) {
+			context.runOnClient(client -> client.player.setDeltaMovement(0.2, client.player.getDeltaMovement().y, 0));
+			context.waitTicks(1);
+
+			if (tick == 3) {
+				server.runCommand("item replace entity @a inventory.6 with minecraft:bread 4");
+			}
+		}
+
+		check(context.computeOnClient(client -> client.player.getInventory().getItem(15).is(Items.BREAD)), "Food shouldn't be moved while running");
+		context.waitFor(client -> hotbarSlotOf(client.player.getInventory(), Items.BREAD) >= 0, TIMEOUT_TICKS);
+		check(context.computeOnClient(client -> client.player.getInventory().getItem(2).is(Items.GOLDEN_APPLE)), "The golden apple should stay");
+		server.runCommand("fill 9 99 8 30 99 8 minecraft:air");
+		context.runOnClient(client -> JuiceClient.CONFIG.autoGap = true);
 
 		server.runCommand("clear @a");
 		server.runCommand("gamemode spectator @a");
