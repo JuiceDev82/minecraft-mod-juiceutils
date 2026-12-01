@@ -13,8 +13,11 @@ import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.ContainerInput;
+import net.minecraft.world.phys.BlockHitResult;
 
 import com.juiceclient.AntiDrop;
 import com.juiceclient.AutoWeapon;
@@ -44,6 +47,12 @@ public abstract class MultiPlayerGameModeMixin {
 			SmartTool.attack(localPlayer, target);
 			AutoWeapon.attack(localPlayer, target);
 		}
+	}
+
+	// Before the game sends the selected slot, then the right-click.
+	@Inject(method = "useItemOn", at = @At("HEAD"))
+	private void juiceclient$smartToolUse(LocalPlayer player, InteractionHand hand, BlockHitResult hit, CallbackInfoReturnable<InteractionResult> cir) {
+		SmartTool.useOn(Minecraft.getInstance(), player, hand, hit);
 	}
 
 	// Before the click is predicted and sent, so a protected item stays where it was.

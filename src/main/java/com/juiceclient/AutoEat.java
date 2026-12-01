@@ -166,19 +166,19 @@ public final class AutoEat {
 	}
 
 	/**
-	 * Auto Gap keeps a golden apple in the hotbar, so that one is there when needed in a fight without moving items while
-	 * running. Without one, it brings one down from the inventory into an empty hotbar slot, once the player stands
-	 * still: a golden apple, or an enchanted one when there's no other. Returns whether it moved one.
+	 * When Auto Gap needs a golden apple and the hotbar has none, brings one down from the inventory, once the player
+	 * stands still: a golden apple, or an enchanted one when there's no other. It goes into an empty hotbar slot, or with
+	 * none, in place of the least useful thing there, which goes where the apple was. Returns whether it moved one.
 	 */
-	private static boolean stockGap(Minecraft client, LocalPlayer player) {
+	private static boolean stockGap(Minecraft client, LocalPlayer player, JuiceClientConfig config) {
 		Inventory inventory = player.getInventory();
 
-		if (pickGap(inventory) >= 0 || !canMoveItems(client, player)) {
+		if (!needsGap(player, config) || pickGap(inventory) >= 0 || !canMoveItems(client, player)) {
 			return false;
 		}
 
 		int from = pickStoredGap(inventory);
-		int to = resupplySlot(inventory, -1);
+		int to = freeHotbarSlot(inventory, JuiceClient.CONFIG);
 
 		if (from < 0 || to < 0) {
 			return false;
@@ -190,6 +190,67 @@ public final class AutoEat {
 		player.sendOverlayMessage(Component.translatable("message.juiceclient.autoGap.stocked", apple.getHoverName()).withStyle(ChatFormatting.GOLD));
 		cooldown = COOLDOWN_TICKS;
 		return true;
+	}
+
+	/** Never given up for a golden apple: what's fought, saved or got away with. */
+	private static final Set<Item> KEPT = Set.of(Items.BOW, Items.CROSSBOW, Items.TRIDENT, Items.ENDER_PEARL, Items.WIND_CHARGE,
+			Items.WATER_BUCKET, Items.GOLDEN_APPLE, Items.ENCHANTED_GOLDEN_APPLE, Items.FIREWORK_ROCKET);
+	/** Blocks Auto Clutch breaks a fall with, kept ahead of other blocks. */
+	private static final Set<Item> CLUTCH = Set.of(Items.COBWEB, Items.HAY_BLOCK);
+
+	/**
+	 * Where something brought down from the inventory goes in the hotbar, such as a golden apple: an empty slot, or
+	 * failing that the slot with the least useful thing, or -1 if everything there is worth keeping. Never the slot in
+	 * hand.
+	 */
+	public static int freeHotbarSlot(Inventory inventory, JuiceClientConfig config) {
+		int empty = resupplySlot(inventory, -1);
+
+		if (empty >= 0) {
+			return empty;
+		}
+
+		int best = -1;
+		int bestRank = Integer.MAX_VALUE;
+
+		for (int slot = 0; slot < Inventory.getSelectionSize(); slot++) {
+			int rank = slot == inventory.getSelectedSlot() ? Integer.MAX_VALUE : usefulness(inventory.getItem(slot), config);
+
+			if (rank < bestRank) {
+				best = slot;
+				bestRank = rank;
+			}
+		}
+
+		return best;
+	}
+
+	/**
+	 * How useful something in the hotbar is, lowest given up first for a golden apple: Auto Drop junk, then plain blocks
+	 * and items with no use of their own, then tools, food, armor and the rest. Weapons, shields, totems, potions, what's
+	 * on the Anti Drop list and {@link #KEPT} are never given up ({@link Integer#MAX_VALUE}).
+	 */
+	public static int usefulness(ItemStack stack, JuiceClientConfig config) {
+		if (stack.isEmpty()) {
+			return -1;
+		}
+
+		if (KEPT.contains(stack.getItem()) || config.isAntiDropped(stack) || stack.has(DataComponents.WEAPON) || stack.has(DataComponents.PIERCING_WEAPON)
+				|| stack.has(DataComponents.KINETIC_WEAPON) || stack.has(DataComponents.BLOCKS_ATTACKS) || stack.has(DataComponents.DEATH_PROTECTION)
+				|| stack.has(DataComponents.POTION_CONTENTS) || stack.has(DataComponents.CHARGED_PROJECTILES) || stack.has(DataComponents.USE_COOLDOWN)) {
+			return Integer.MAX_VALUE;
+		}
+
+		if (config.isAutoDropped(stack)) {
+			return 0;
+		}
+
+		if (CLUTCH.contains(stack.getItem()) || stack.has(DataComponents.TOOL) || stack.has(DataComponents.FOOD) || stack.has(DataComponents.EQUIPPABLE)
+				|| stack.has(DataComponents.CONSUMABLE) || stack.isDamageableItem()) {
+			return 2;
+		}
+
+		return 1;
 	}
 
 	/** The main inventory slot of a golden apple, or failing that an enchanted golden apple, or -1. */
@@ -257,8 +318,7 @@ public final class AutoEat {
 	 * started eating one.
 	 */
 	private static boolean gap(Minecraft client, LocalPlayer player, JuiceClientConfig config) {
-		if (!config.autoGap || player.getHealth() > config.autoGapHealth * 2F || player.hasEffect(MobEffects.REGENERATION)
-				|| client.gui.screen() != null || player.isUsingItem()) {
+		if (!needsGap(player, config) || client.gui.screen() != null || player.isUsingItem()) {
 			return false;
 		}
 
@@ -279,6 +339,21 @@ public final class AutoEat {
 		}
 
 		return true;
+	}
+
+	/**
+	 * Whether Auto Gap needs a golden apple and could eat one as soon as a meal stops: one in the hotbar, or one in the
+	 * inventory it could bring down, standing still with a slot for it.
+	 */
+	private static boolean gapReady(LocalPlayer player, JuiceClientConfig config) {
+		Inventory inventory = player.getInventory();
+		return needsGap(player, config) && (pickGap(inventory) >= 0
+				|| (pickStoredGap(inventory) >= 0 && freeHotbarSlot(inventory, config) >= 0 && !AutoTotem.isMoving(player)));
+	}
+
+	/** Whether Auto Gap is on and health is at or below its level, without Regeneration already healing. */
+	private static boolean needsGap(LocalPlayer player, JuiceClientConfig config) {
+		return config.autoGap && player.getHealth() <= config.autoGapHealth * 2F && !player.hasEffect(MobEffects.REGENERATION);
 	}
 
 	/** The hotbar slot of a golden apple, or failing that an enchanted golden apple, or -1. */
@@ -328,7 +403,16 @@ public final class AutoEat {
 		LocalPlayer player = client.player;
 
 		if (eating) {
-			if (HeldUse.isActive()) {
+			if (!HeldUse.isActive()) {
+				eating = false;
+				gapping = false;
+				cooldown = COOLDOWN_TICKS;
+			} else if (player != null && !gapping && !isGoldenApple(player.getUseItem()) && gapReady(player, JuiceClient.CONFIG)) {
+				// Auto Gap comes first: health dropping low during a meal stops it for a golden apple, there or to be
+				// brought down, straight away below rather than once the meal is over.
+				HeldUse.cancel(client);
+				eating = false;
+			} else {
 				// Eating slows the player down: a hostile mob coming close stops the meal, to fight or get away. Not a
 				// golden apple eaten for its Regeneration, which is most needed in a fight.
 				if (player != null && !gapping && mobNearby(player, JuiceClient.CONFIG.autoEatMobRange)) {
@@ -341,10 +425,6 @@ public final class AutoEat {
 
 				return;
 			}
-
-			eating = false;
-			gapping = false;
-			cooldown = COOLDOWN_TICKS;
 		}
 
 		// Something else is being used for the player, by Quick Use.
@@ -363,7 +443,7 @@ public final class AutoEat {
 			return;
 		}
 
-		if (gap(client, player, config) || (config.autoGap && stockGap(client, player)) || !config.autoEat) {
+		if (gap(client, player, config) || stockGap(client, player, config) || !config.autoEat) {
 			return;
 		}
 

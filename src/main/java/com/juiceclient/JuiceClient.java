@@ -116,6 +116,21 @@ public class JuiceClient implements ClientModInitializer {
 				category
 		));
 
+		KeyMapping fullBrightKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(
+				"key.juiceclient.fullBright",
+				InputConstants.Type.KEYSYM,
+				GLFW.GLFW_KEY_G,
+				category
+		));
+
+		// Unbound at first, for the player to choose.
+		KeyMapping settingsKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(
+				"key.juiceclient.openSettings",
+				InputConstants.Type.KEYSYM,
+				InputConstants.UNKNOWN.getValue(),
+				category
+		));
+
 		KeyMapping quickUseKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(
 				"key.juiceclient.quickUse",
 				InputConstants.Type.MOUSE,
@@ -183,6 +198,22 @@ public class JuiceClient implements ClientModInitializer {
 			AutoClutch.tick(client);
 			NAME_TAGS.tick(client);
 
+			while (fullBrightKey.consumeClick()) {
+				CONFIG.fullBright = !CONFIG.fullBright;
+				CONFIG.save();
+
+				if (client.player != null) {
+					String key = !CONFIG.fullBright ? "message.juiceclient.fullBright.disabled" : CONFIG.enabled ? "message.juiceclient.fullBright.enabled" : "message.juiceclient.fullBright.modOff";
+					client.player.sendOverlayMessage(Component.translatable(key));
+				}
+			}
+
+			while (settingsKey.consumeClick()) {
+				if (client.gui.screen() == null) {
+					client.gui.setScreen(new JuiceClientConfigScreen(null));
+				}
+			}
+
 			while (quickUseKey.consumeClick()) {
 				QuickUse.press(client);
 			}
@@ -209,6 +240,7 @@ public class JuiceClient implements ClientModInitializer {
 			});
 
 			XRay.update(client);
+			FullBright.tick(client);
 		});
 	}
 }

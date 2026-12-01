@@ -156,8 +156,12 @@ public final class JuiceClientConfig {
 	public boolean stackBossBars = true;
 	/** Worn armor shown beside the hotbar with how much durability is left, in place of the armor bar. */
 	public boolean armorStatus = true;
+	/** Everything lit as if in daylight, with no darkness from effects. */
+	public boolean fullBright = false;
 	/** Ticks of mining before the tool is switched, so that a misclick doesn't switch it. */
 	public int smartToolDelay = 10;
+	/** Smart Tool: right-clicking a block that an item activates, such as TNT, switches to that item. */
+	public boolean rightClickActivate = true;
 	public boolean autoEat = true;
 	/** Whether food from the rest of the inventory is moved into the hotbar once the hotbar has none. */
 	public boolean autoEatResupply = true;
@@ -335,6 +339,8 @@ public final class JuiceClientConfig {
 		config.trajectoryColor = properties.getProperty("trajectoryColor", config.trajectoryColor);
 		config.stackBossBars = Boolean.parseBoolean(properties.getProperty("stackBossBars", String.valueOf(config.stackBossBars)));
 		config.armorStatus = Boolean.parseBoolean(properties.getProperty("armorStatus", String.valueOf(config.armorStatus)));
+		config.fullBright = Boolean.parseBoolean(properties.getProperty("fullBright", String.valueOf(config.fullBright)));
+		config.rightClickActivate = Boolean.parseBoolean(properties.getProperty("rightClickActivate", String.valueOf(config.rightClickActivate)));
 		config.smartToolDelay = Mth.clamp(readInt(properties, "smartToolDelay", config.smartToolDelay), 0, MAX_SMART_TOOL_DELAY);
 		config.autoEat = Boolean.parseBoolean(properties.getProperty("autoEat", String.valueOf(config.autoEat)));
 		config.takeAll = Boolean.parseBoolean(properties.getProperty("takeAll", String.valueOf(config.takeAll)));
@@ -613,7 +619,9 @@ public final class JuiceClientConfig {
 		properties.setProperty("trajectoryColor", this.trajectoryColor);
 		properties.setProperty("stackBossBars", String.valueOf(this.stackBossBars));
 		properties.setProperty("armorStatus", String.valueOf(this.armorStatus));
+		properties.setProperty("fullBright", String.valueOf(this.fullBright));
 		properties.setProperty("smartToolDelay", String.valueOf(this.smartToolDelay));
+		properties.setProperty("rightClickActivate", String.valueOf(this.rightClickActivate));
 		properties.setProperty("autoEat", String.valueOf(this.autoEat));
 		properties.setProperty("quickUseAction", this.quickUseAction.name());
 		properties.setProperty("takeAll", String.valueOf(this.takeAll));

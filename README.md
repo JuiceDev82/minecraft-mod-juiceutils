@@ -16,13 +16,19 @@ Because the mod is client-only, it works on any server. The server doesn't need 
   and entities that match a rule are outlined along their shape. Rules are listed highest priority first, and the
   Highest Priority tracer target draws one tracer to the closest find of your highest priority rule. Close-up
   highlights fade so they don't cover what you're looking at, but stay when the block is behind a wall. One switch at
-  the top of the section turns it all off, labels and tracers included.
+  the top of the section turns it all off, labels and tracers included. Far off, labels of the same rule that would
+  overlap join into one, with how many chunks it stands for and their items added up, and split apart again as you
+  get closer. Labels of different rules are never joined.
 - **Mobs and players:** outlines hostile mobs and other players along their shape. Warns you when a hostile mob is
   close; piglins and zombified piglins only count when they're aggressive. A message and a ding tell you when a player
   comes into or goes out of range.
 - **Items:** labels dropped items and outlines them along their shape, with the label in the outline color.
 - **Name Tags:** shows the name above the entities and blocks you choose, such as "Acacia Boat" above a boat.
 - **X-Ray:** shows only the blocks you choose.
+- **Full Bright:** lights everything as if in daylight, in caves, at night and in the Nether, and takes away the
+  darkness and fog of the Blindness and Darkness effects. The sky and fog are brightened as with Night Vision, so the
+  horizon doesn't fade into black at night. With a shader pack, it brightens as far as the pack does for Night
+  Vision, through a hidden Night Vision effect only you see. Mobs still spawn by the real light.
 - **Free Look:** moves the camera around without turning your character.
 - **Trajectories:** shows the path of what you're about to throw or shoot, with an X where it lands: ender pearls,
   snowballs, eggs, splash and lingering potions, bottles o' enchanting, wind charges, a bow being drawn, a loaded crossbow
@@ -35,15 +41,22 @@ Because the mod is client-only, it works on any server. The server doesn't need 
   it has left, in place of the armor bar above the hearts.
 - **Smart Tool:** switches to the best hotbar tool for the block you're mining, after a short delay to ignore misclicks. It
   prefers Silk Touch for glass and ender chests, uses shears (or else a sword) on cobwebs, shears (or else your hand,
-  to save durability) on wool and an axe on boats, and switches back to your previous item when you let go.
+  to save durability) on wool, an axe on boats and a pickaxe on minecarts, and switches back to your previous item
+  when you let go.
+  With Right Click Activate, right-clicking a block that needs an item switches to it: flint and steel, or a fire
+  charge, for TNT and for the inside of a finished nether portal frame, and an eye of ender for an empty end portal
+  frame. Other obsidian, as when building, is left alone. From your inventory, it's moved into the hotbar
+  while you stand still. Sneak to place a block against it instead.
 - **Auto Eat:** eats the best food in your hotbar when your hunger drops to a level you choose, or when your health is
   low. When your hotbar runs out of food, it moves the best food from the rest of your inventory into it once you stand
   still, as moving items while running gets you held back on many servers. While a hostile
   mob is within 5 blocks, by default, and not behind a wall, it waits, and stops a meal it's eating, as eating slows you down.
 - **Auto Gap:** at or below 5 hearts, by default, without Regeneration, eats a golden apple from your hotbar for its
   Regeneration, then goes back to your slot. An enchanted golden apple is only eaten when there's no golden apple. It
-  doesn't wait for mobs nearby. When your hotbar has none, one is moved into an empty hotbar slot from your inventory
-  while you stand still, so it's ready in a fight. Auto Eat only eats golden apples for hunger when there's no other food.
+  comes before Auto Eat, stopping a meal partway through for the apple, and doesn't wait for mobs nearby. With none in
+  your hotbar, one is moved in from your inventory then, once you stand still: into an empty slot, or in place of the least useful thing there, like Auto Drop junk or blocks, which goes
+  where the apple was. The item in your hand, weapons, shields, totems, pearls, potions, water buckets and Anti Drop
+  items are never moved out. Auto Eat only eats golden apples for hunger when there's no other food.
 - **Auto Totem:** keeps a totem of undying in your offhand, waiting a time you choose after one pops. A shield in your
   offhand stays until you take it out, unless your health drops below a level you choose. Then the shield goes back
   once your health and hunger are full again, at least 15 seconds have passed and you're standing still. If the server
@@ -77,13 +90,16 @@ Because the mod is client-only, it works on any server. The server doesn't need 
 | `L` | Toggle Juice Client |
 | `J` | Toggle Free Look |
 | `X` | Toggle X-Ray |
+| `G` | Toggle Full Bright |
 | Mouse button 4 | Quick Use |
 
 Each settings section also has its own on/off key, unbound by default, shown next to its title in the settings.
+**Open Settings** opens the mod's settings straight from the game; it's unbound by default, so give it a key under
+Options → Controls.
 Searching "Juice Client" under Options → Controls lists all of the mod's keys.
 
 You can change these under Options → Controls. Every feature can be adjusted or turned off in the mod's settings, which
-open from [Mod Menu](https://modrinth.com/mod/modmenu).
+open from [Mod Menu](https://modrinth.com/mod/modmenu) or with the Open Settings key.
 
 ## Saving your settings
 

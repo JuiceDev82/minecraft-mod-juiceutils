@@ -97,6 +97,8 @@ public final class JuiceClientRenderer {
 	private static final int LABEL_INFO_COLOR = 0xFFCCCCCC;
 	/** In GUI pixels. */
 	private static final int MAX_LABEL_SHIFT = 40;
+	/** In GUI pixels: labels of the same rule closer than this join into one. */
+	private static final int LABEL_JOIN_GAP = 4;
 	/** Items lie in piles, so their labels stack up a little, but not so far as to lose track of which is which. */
 	private static final int MAX_ITEM_LABEL_SHIFT = 15;
 
@@ -562,11 +564,130 @@ public final class JuiceClientRenderer {
 			return;
 		}
 
-		// Nearest first, so that when labels would overlap the nearest one stays in place.
+		// Labels of the same rule that would overlap on screen, as far-off ones do, join into one at the nearest of them.
+		// Coming closer, they spread apart on screen and split up again. Labels of different rules stay apart.
+		List<ChunkHighlight> placed = new ArrayList<>();
+		List<int[]> boxes = new ArrayList<>();
+		List<Object> kinds = new ArrayList<>();
+
 		for (ChunkHighlight highlight : this.labelled) {
-			Vec3 anchor = new Vec3((highlight.chunkX() << 4) + 8, highlight.maxY() + 1, (highlight.chunkZ() << 4) + 8);
-			drawLabel(graphics, font, scale, worldToClip, camera, anchor, this.withInfoLine(highlight), MAX_LABEL_SHIFT, drawn);
+			int[] box = labelBox(graphics, font, scale, worldToClip, camera, labelAnchor(highlight), this.withInfoLine(highlight));
+
+			if (box != null) {
+				placed.add(highlight);
+				boxes.add(box);
+				kinds.add(labelRule(highlight));
+			}
 		}
+
+		// Nearest first, so that a group is labelled where its nearest chunk is.
+		for (List<Integer> group : groupOverlapping(boxes, kinds)) {
+			ChunkHighlight nearest = placed.get(group.getFirst());
+
+			if (group.size() == 1) {
+				drawLabel(graphics, font, scale, worldToClip, camera, labelAnchor(nearest), this.withInfoLine(nearest), MAX_LABEL_SHIFT, drawn);
+			} else {
+				List<ChunkHighlight> members = group.stream().map(placed::get).toList();
+				drawLabel(graphics, font, scale, worldToClip, camera, labelAnchor(nearest), this.mergedLines(members), MAX_LABEL_SHIFT, drawn);
+			}
+		}
+	}
+
+	private static Vec3 labelAnchor(ChunkHighlight highlight) {
+		return new Vec3((highlight.chunkX() << 4) + 8, highlight.maxY() + 1, (highlight.chunkZ() << 4) + 8);
+	}
+
+	/** The first rule a chunk's label lists, which says what kind of label it is. */
+	private static @Nullable BaseRule labelRule(ChunkHighlight highlight) {
+		for (BaseTracker.RuleMatch match : highlight.matches()) {
+			if (match.rule().showLabel) {
+				return match.rule();
+			}
+		}
+
+		return null;
+	}
+
+	/** The rule and how many chunks a joined label stands for, the nearest's distance and place, then the items added up. */
+	private List<LabelLine> mergedLines(List<ChunkHighlight> members) {
+		String info = labelInfo(members.getFirst(), this.config.showLabelDistance, this.config.showLabelCoordinates);
+		BaseRule rule = labelRule(members.getFirst());
+		String count = (rule == null ? "" : rule.name + ": ") + members.size() + " chunks";
+		List<LabelLine> lines = new ArrayList<>();
+		lines.add(new LabelLine(info.isEmpty() ? count : count + " \u00B7 " + info, LABEL_INFO_COLOR));
+		lines.addAll(BaseTracker.mergedLabelLines(members, this.config.rules));
+		return lines;
+	}
+
+	/**
+	 * Which boxes of the same kind overlap or nearly touch, directly or through others, as groups of their indices in order. Each group
+	 * is in the order of its boxes, and groups in the order of their first box.
+	 */
+	public static List<List<Integer>> groupOverlapping(List<int[]> boxes, List<?> kinds) {
+		int[] group = new int[boxes.size()];
+
+		for (int i = 0; i < group.length; i++) {
+			group[i] = i;
+		}
+
+		for (int i = 0; i < boxes.size(); i++) {
+			for (int j = 0; j < i; j++) {
+				if (java.util.Objects.equals(kinds.get(i), kinds.get(j)) && near(boxes.get(i), boxes.get(j))) {
+					int from = root(group, i);
+					int to = root(group, j);
+					group[Math.max(from, to)] = Math.min(from, to);
+				}
+			}
+		}
+
+		java.util.Map<Integer, List<Integer>> groups = new java.util.LinkedHashMap<>();
+
+		for (int i = 0; i < boxes.size(); i++) {
+			groups.computeIfAbsent(root(group, i), key -> new ArrayList<>()).add(i);
+		}
+
+		return new ArrayList<>(groups.values());
+	}
+
+	private static int root(int[] group, int i) {
+		while (group[i] != i) {
+			i = group[i];
+		}
+
+		return i;
+	}
+
+	/** Whether two labels overlap, or come so close that stacked one on the other they'd read as a pile. */
+	private static boolean near(int[] box, int[] other) {
+		return box[0] < other[2] + LABEL_JOIN_GAP && other[0] < box[2] + LABEL_JOIN_GAP
+				&& box[1] < other[3] + LABEL_JOIN_GAP && other[1] < box[3] + LABEL_JOIN_GAP;
+	}
+
+	/** Where a label would be drawn before moving clear of others, as in {@link #drawLabel}, or null if it's behind. */
+	private static int @Nullable [] labelBox(GuiGraphicsExtractor graphics, Font font, float scale, Matrix4f worldToClip, CameraRenderState camera, Vec3 anchor,
+			List<LabelLine> labelLines) {
+		Vector4f clip = worldToClip.transform(new Vector4f(
+				(float) (anchor.x - camera.pos.x),
+				(float) (anchor.y - camera.pos.y),
+				(float) (anchor.z - camera.pos.z),
+				1F
+		));
+
+		if (clip.w < NEAR) {
+			return null;
+		}
+
+		int width = 0;
+
+		for (LabelLine line : labelLines) {
+			width = Math.max(width, font.width(line.text()));
+		}
+
+		width = Mth.ceil(width * scale);
+		int height = Mth.ceil(labelLines.size() * LABEL_LINE_HEIGHT * scale);
+		int left = Math.round((clip.x / clip.w + 1F) / 2F * graphics.guiWidth()) - width / 2;
+		int top = Math.round((1F - clip.y / clip.w) / 2F * graphics.guiHeight()) - height;
+		return new int[] {left - LABEL_PADDING, top - LABEL_PADDING, left + width + LABEL_PADDING, top + height + LABEL_PADDING};
 	}
 
 	/** A label whose bottom sits on a point in the world, moved up by up to {@code maxShift} to clear those drawn. */

@@ -625,6 +625,84 @@ public final class BaseTracker {
 		return lines;
 	}
 
+	/**
+	 * The lines of one label standing for several chunks, as when they're far off and their labels would overlap: each
+	 * item once, with its counts added up, under the first rule in {@code rules} it was listed under, in that rule's
+	 * color. Rules in their order in {@code rules}, and within a rule the most common first.
+	 */
+	public static List<LabelLine> mergedLabelLines(List<ChunkHighlight> highlights, List<BaseRule> rules) {
+		Map<String, Integer> counts = new HashMap<>();
+		Map<String, BaseRule> ruleOf = new HashMap<>();
+
+		for (ChunkHighlight highlight : highlights) {
+			for (RuleMatch match : highlight.matches()) {
+				if (!match.rule().showLabel) {
+					continue;
+				}
+
+				for (Map.Entry<String, Integer> item : match.items()) {
+					BaseRule listed = ruleOf.get(item.getKey());
+
+					// Within a chunk an item is only counted under its first rule, as in its own label.
+					if (listed == null || order(rules, match.rule()) < order(rules, listed)) {
+						ruleOf.put(item.getKey(), match.rule());
+					}
+				}
+
+				Set<String> counted = new HashSet<>();
+
+				for (Map.Entry<String, Integer> item : match.items()) {
+					if (counted.add(item.getKey()) && !countedEarlier(highlight, match, item.getKey())) {
+						counts.merge(item.getKey(), item.getValue(), Integer::sum);
+					}
+				}
+			}
+		}
+
+		List<String> items = new ArrayList<>(counts.keySet());
+		items.sort(Comparator.<String>comparingInt(item -> order(rules, ruleOf.get(item)))
+				.thenComparing(Comparator.<String>comparingInt(counts::get).reversed())
+				.thenComparing(Comparator.naturalOrder()));
+		List<LabelLine> lines = new ArrayList<>();
+
+		for (String item : items) {
+			if (lines.size() < MAX_LABEL_ITEMS) {
+				lines.add(new LabelLine(item + " x" + counts.get(item), ruleOf.get(item).colorArgb() | 0xFF000000));
+			}
+		}
+
+		if (items.size() > MAX_LABEL_ITEMS) {
+			lines.add(new LabelLine("+" + (items.size() - MAX_LABEL_ITEMS) + " more", 0xFFFFFFFF));
+		}
+
+		return lines;
+	}
+
+	/** Where a rule is in the list, or after them all if it's gone from it. */
+	private static int order(List<BaseRule> rules, BaseRule rule) {
+		int index = rules.indexOf(rule);
+		return index < 0 ? Integer.MAX_VALUE : index;
+	}
+
+	/** Whether an earlier labelled rule in the same chunk already listed the item. */
+	private static boolean countedEarlier(ChunkHighlight highlight, RuleMatch match, String item) {
+		for (RuleMatch earlier : highlight.matches()) {
+			if (earlier == match) {
+				return false;
+			}
+
+			if (earlier.rule().showLabel) {
+				for (Map.Entry<String, Integer> listed : earlier.items()) {
+					if (listed.getKey().equals(item)) {
+						return true;
+					}
+				}
+			}
+		}
+
+		return false;
+	}
+
 	/** The part of a chunk that matched one rule. {@code ownBlocks} leaves out blocks claimed by an earlier rule. */
 	public record RuleMatch(BaseRule rule, int minY, int maxY, int blockCount, List<Map.Entry<String, Integer>> items, long[] ownBlocks) {
 	}

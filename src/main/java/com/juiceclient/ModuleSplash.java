@@ -8,24 +8,24 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.network.chat.Component;
+import net.minecraft.util.Mth;
 import net.minecraft.util.Util;
 
 /**
- * Briefly shows what's switched on, a column per section, when joining a world with the mod on, and when the mod is turned on. Changing a
- * module or Free Look doesn't show it. Shown like the game's own overlay messages, just above where they appear, and
- * fades the same way. Turning the mod on in the settings shows it once they close.
+ * Briefly shows what's switched on, as one list down the right side of the screen, section by section, when joining a
+ * world with the mod on, and when the mod is turned on. Changing a module or Free Look doesn't show it. Fades like the
+ * game's own overlay messages. Turning the mod on in the settings shows it once they close.
  */
 public final class ModuleSplash {
 	private static final long SHOW_MILLIS = 5000L;
 	private static final long FADE_MILLIS = 1000L;
-	/** The game's overlay message sits 68 pixels above the bottom, so this stays clear of it. */
-	private static final int BOTTOM_OFFSET = 88;
-	private static final int SIDE_MARGIN = 20;
+	/** From the screen's right edge, and its top and bottom. */
+	private static final int SIDE_MARGIN = 6;
 	private static final int LINE_HEIGHT = 11;
-	/** The sections are drawn smaller than the title, so that they fit side by side. */
+	/** The sections are drawn smaller than the title, and smaller still when they wouldn't fit the screen's height. */
 	private static final float SCALE = 0.65F;
-	private static final int COLUMN_GAP = 24;
-	private static final int ROW_GAP = 6;
+	/** Unscaled, between one section and the next. */
+	private static final int GROUP_GAP = 5;
 	private static final int TITLE_GAP = 3;
 	private static final int PADDING = 5;
 	private static final int BACKGROUND_ALPHA = 0x90;
@@ -121,6 +121,7 @@ public final class ModuleSplash {
 		addIf(view, freeLook, Component.translatable("options.juiceclient.section.freeLook"));
 		addIf(view, config.stackBossBars, Component.translatable("options.juiceclient.stackBossBars"));
 		addIf(view, config.armorStatus, Component.translatable("options.juiceclient.armorStatus"));
+		addIf(view, config.fullBright, Component.translatable("options.juiceclient.fullBright"));
 		addGroup(groups, "view", view, ChatFormatting.GREEN);
 
 		List<Component> tools = new ArrayList<>();
@@ -165,87 +166,65 @@ public final class ModuleSplash {
 		// Text below a small alpha isn't drawn at all, so it fades to that rather than to nothing.
 		int color = Math.max(5, Math.round(255 * opacity)) << 24 | 0xFFFFFF;
 		Font font = Minecraft.getInstance().font;
-		int maxWidth = Math.round((graphics.guiWidth() - SIDE_MARGIN * 2) / SCALE);
 
-		// Columns side by side, starting a new row of them when the screen is too narrow. Sizes here are unscaled.
-		List<List<Group>> rows = new ArrayList<>();
-		List<int[]> rowSizes = new ArrayList<>();
-		List<Group> row = new ArrayList<>();
-		int rowWidth = 0;
-		int rowLines = 0;
+		// One list: each section's title over what's on in it. Sizes here are unscaled.
+		int listWidth = 0;
+		int listHeight = 0;
 
 		for (Group group : this.shown) {
-			int width = columnWidth(font, group);
-
-			if (!row.isEmpty() && rowWidth + COLUMN_GAP + width > maxWidth) {
-				rows.add(row);
-				rowSizes.add(new int[] {rowWidth, rowLines});
-				row = new ArrayList<>();
-				rowWidth = 0;
-				rowLines = 0;
-			}
-
-			rowWidth += (row.isEmpty() ? 0 : COLUMN_GAP) + width;
-			rowLines = Math.max(rowLines, group.entries().size() + 1);
-			row.add(group);
+			listWidth = Math.max(listWidth, columnWidth(font, group));
+			listHeight += (group.entries().size() + 1) * LINE_HEIGHT + GROUP_GAP;
 		}
 
-		if (!row.isEmpty()) {
-			rows.add(row);
-			rowSizes.add(new int[] {rowWidth, rowLines});
-		}
+		listHeight = Math.max(0, listHeight - GROUP_GAP);
+		int titleHeight = LINE_HEIGHT + TITLE_GAP;
+		float available = graphics.guiHeight() - SIDE_MARGIN * 2 - PADDING * 2 - titleHeight;
+		float scale = listHeight * SCALE > available ? Math.max(0.3F, available / listHeight) : SCALE;
 
 		int blockWidth = font.width(TITLE);
-		int blockHeight = LINE_HEIGHT + TITLE_GAP;
-
-		for (int[] size : rowSizes) {
-			blockWidth = Math.max(blockWidth, Math.round(size[0] * SCALE));
-			blockHeight += Math.round(size[1] * LINE_HEIGHT * SCALE) + ROW_GAP;
-		}
+		int blockHeight = titleHeight;
 
 		if (this.shown.isEmpty()) {
 			blockWidth = Math.max(blockWidth, font.width(NONE));
 			blockHeight += LINE_HEIGHT;
 		} else {
-			blockHeight -= ROW_GAP;
+			blockWidth = Math.max(blockWidth, Mth.ceil(listWidth * scale));
+			blockHeight += Mth.ceil(listHeight * scale);
 		}
 
-		int centerX = graphics.guiWidth() / 2;
-		// Sits just above the overlay message.
-		int top = graphics.guiHeight() - BOTTOM_OFFSET - blockHeight;
+		// On the right, halfway down, clear of the hotbar and chat on the left.
+		int right = graphics.guiWidth() - SIDE_MARGIN - PADDING;
+		int left = right - blockWidth;
+		int top = Math.max(SIDE_MARGIN + PADDING, (graphics.guiHeight() - blockHeight) / 2);
 		int backgroundAlpha = Math.round(BACKGROUND_ALPHA * opacity);
-		graphics.fill(centerX - blockWidth / 2 - PADDING, top - PADDING, centerX + (blockWidth + 1) / 2 + PADDING, top + blockHeight + PADDING, backgroundAlpha << 24);
+		graphics.fill(left - PADDING, top - PADDING, right + PADDING, top + blockHeight + PADDING, backgroundAlpha << 24);
 
-		graphics.centeredText(font, TITLE, centerX, top, color);
-		int y = top + LINE_HEIGHT + TITLE_GAP;
+		graphics.text(font, TITLE, left, top, color);
+		int y = top + titleHeight;
 
 		if (this.shown.isEmpty()) {
-			graphics.centeredText(font, NONE, centerX, y, color);
+			graphics.text(font, NONE, left, y, color);
 			return;
 		}
 
-		for (int r = 0; r < rows.size(); r++) {
-			int[] size = rowSizes.get(r);
-			graphics.pose().pushMatrix();
-			graphics.pose().translate(centerX - size[0] * SCALE / 2F, y);
-			graphics.pose().scale(SCALE);
-			int x = 0;
+		graphics.pose().pushMatrix();
+		graphics.pose().translate(left, y);
+		graphics.pose().scale(scale);
+		int lineY = 0;
 
-			for (Group group : rows.get(r)) {
-				graphics.text(font, group.title(), x, 0, color);
-				int lineY = LINE_HEIGHT;
+		for (Group group : this.shown) {
+			graphics.text(font, group.title(), 0, lineY, color);
+			lineY += LINE_HEIGHT;
 
-				for (Component entry : group.entries()) {
-					graphics.text(font, entry, x, lineY, color);
-					lineY += LINE_HEIGHT;
-				}
-
-				x += columnWidth(font, group) + COLUMN_GAP;
+			for (Component entry : group.entries()) {
+				graphics.text(font, entry, 0, lineY, color);
+				lineY += LINE_HEIGHT;
 			}
 
-			graphics.pose().popMatrix();
-			y += Math.round(size[1] * LINE_HEIGHT * SCALE) + ROW_GAP;
+			lineY += GROUP_GAP;
 		}
+
+		graphics.pose().popMatrix();
 	}
 
 	private static int columnWidth(Font font, Group group) {

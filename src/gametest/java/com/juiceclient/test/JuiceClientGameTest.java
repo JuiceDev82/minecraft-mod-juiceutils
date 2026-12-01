@@ -14,6 +14,11 @@ import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import com.terraformersmc.modmenu.gui.ModsScreen;
 import org.lwjgl.glfw.GLFW;
 
+import net.minecraft.world.level.material.FogType;
+import net.minecraft.client.renderer.fog.environment.DarknessFogEnvironment;
+import net.minecraft.client.renderer.fog.environment.BlindnessFogEnvironment;
+import net.minecraft.client.renderer.state.LightmapRenderState;
+import net.minecraft.client.renderer.LightmapRenderStateExtractor;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.ConfirmScreen;
@@ -56,6 +61,7 @@ import com.juiceclient.BaseRule;
 import com.juiceclient.DroppedItems;
 import com.juiceclient.AutoEat;
 import com.juiceclient.FreeLook;
+import com.juiceclient.FullBright;
 import com.juiceclient.HeldUse;
 import com.juiceclient.PlayerAlerts;
 import com.juiceclient.SectionToggle;
@@ -106,7 +112,7 @@ public class JuiceClientGameTest implements FabricClientGameTest {
 	private static final List<String> FILTER = java.util.Arrays.stream(System.getProperty("juiceclient.tests", "").split(","))
 			.map(word -> word.trim().toLowerCase(java.util.Locale.ROOT)).filter(word -> !word.isEmpty()).toList();
 	private static final Set<String> USED_FILTER_WORDS = new java.util.HashSet<>();
-	private static final List<String> WORLD_TESTS = List.of("AutoClutch", "BlockUpdates", "ChunkReload", "ExcludedBlocksScreen", "BaseRules", "RuleLabels", "HostileMobs", "EntityRules", "ModuleSplash", "XRay", "MobWarning", "PiglinWarning", "DroppedItems", "SmartTool", "AutoEat", "QuickUse", "AutoTotem", "AutoArmor", "AutoDrop", "AntiDrop", "AutoWeapon", "SettingsTransfer", "FoodResupply", "NameTags", "TakeAll", "Sort", "Trajectory", "BossBarStack", "ArmorStatus", "CustomRule", "BasePriority", "RuleScreens", "surveyStructures", "buildScene", "TracerModes", "ItemLabelDistance", "takeScreenshots", "takeBusynessScreenshot", "ToggleKey", "FreeLook");
+	private static final List<String> WORLD_TESTS = List.of("AutoClutch", "BlockUpdates", "ChunkReload", "ExcludedBlocksScreen", "BaseRules", "RuleLabels", "HostileMobs", "EntityRules", "ModuleSplash", "XRay", "FullBright", "MobWarning", "PiglinWarning", "DroppedItems", "SmartTool", "AutoEat", "QuickUse", "AutoTotem", "AutoArmor", "AutoDrop", "AntiDrop", "AutoWeapon", "SettingsTransfer", "FoodResupply", "NameTags", "TakeAll", "Sort", "Trajectory", "BossBarStack", "ArmorStatus", "CustomRule", "BasePriority", "RuleScreens", "surveyStructures", "buildScene", "TracerModes", "ItemLabelDistance", "takeScreenshots", "takeBusynessScreenshot", "ToggleKey", "FreeLook");
 
 	private static boolean selected(String name) {
 		if (FILTER.isEmpty()) {
@@ -183,6 +189,7 @@ public class JuiceClientGameTest implements FabricClientGameTest {
 			run("EntityRules", () -> testEntityRules(context, server, connection));
 			run("ModuleSplash", () -> testModuleSplash(context));
 			run("XRay", () -> testXRay(context, server, connection));
+			run("FullBright", () -> testFullBright(context, server, connection));
 			run("MobWarning", () -> testMobWarning(context, server));
 			run("PiglinWarning", () -> testPiglinWarning(context, server));
 			run("DroppedItems", () -> testDroppedItems(context, server));
@@ -700,6 +707,29 @@ public class JuiceClientGameTest implements FabricClientGameTest {
 		check(context.computeOnClient(client -> labelText(2, 1)).equals(List.of("Chest x2", "Crafting Table x1", "Furnace x1")), "Wrong label: " + context.computeOnClient(client -> labelText(2, 1)));
 		check(context.computeOnClient(client -> highlight(2, 1).matches().size()) == 2, "Both rules should have a box");
 		check(context.computeOnClient(client -> highlight(2, 1).labelLines().get(1).argb()) == 0xFFFF8800, "Second rule's items should use its color");
+
+		// Far off, the two labels join into one: the chests added up, under the first rule, then the workshop's items.
+		List<String> merged = context.computeOnClient(client -> BaseTracker.mergedLabelLines(List.of(highlight(1, 1), highlight(2, 1)), JuiceClient.CONFIG.rules)
+				.stream().map(BaseTracker.LabelLine::text).toList());
+		check(merged.equals(List.of("Chest x5", "Crafting Table x1", "Furnace x1")), "Wrong joined label: " + merged);
+		check(context.computeOnClient(client -> BaseTracker.mergedLabelLines(List.of(highlight(1, 1), highlight(2, 1)), JuiceClient.CONFIG.rules)
+				.getFirst().argb()) == 0xFF55FF55, "Joined items should keep their rule's color");
+		// Overlapping boxes of the same kind join, directly or through another, as do ones just apart, and the rest stay
+		// apart, nearest first: the fourth is 2 pixels below the third, and the last overlaps the first but is of another
+		// kind.
+		List<List<Integer>> groups = JuiceClientRenderer.groupOverlapping(List.of(
+				new int[] {0, 0, 10, 10}, new int[] {50, 0, 60, 10}, new int[] {8, 5, 20, 15}, new int[] {18, 17, 30, 25}, new int[] {100, 100, 110, 110},
+				new int[] {2, 2, 8, 8}), List.of("a", "a", "a", "a", "a", "b"));
+		check(groups.equals(List.of(List.of(0, 2, 3), List.of(1), List.of(4), List.of(5))), "Wrong label groups: " + groups);
+		// Seen from far off, both chunks' labels, led by Chests, join into one.
+		Vec3 before = context.computeOnClient(client -> client.player.position());
+		server.runCommand("tp @a -40 106 24 -90 4");
+		connection.waitForChunksRender();
+		context.waitTicks(10);
+		context.waitFor(client -> !JuiceClient.SPLASH.isShowing(), 400);
+		context.takeScreenshot("juiceclient_rule_labels_far");
+		server.runCommand("tp @a " + before.x + " " + before.y + " " + before.z);
+		context.waitTicks(10);
 
 		// Light sources are labeled too, with wall variants merged into one count.
 		server.runCommand("fill 48 99 16 63 99 31 minecraft:stone");
@@ -1686,8 +1716,8 @@ public class JuiceClientGameTest implements FabricClientGameTest {
 		context.waitTicks(20);
 		check(context.computeOnClient(client -> client.player.getInventory().getItem(4).getCount() == 1 && !AutoEat.isEating()), "Auto gap shouldn't act while off");
 
-		// With none in the hotbar, a golden apple comes down from the inventory, ahead of the enchanted one, but not while
-		// running, as anticheats hold back a player moving items while moving.
+		// With none in the hotbar, a golden apple comes down from the inventory, ahead of the enchanted one, only once health
+		// is low, and not while running, as anticheats hold back a player moving items while moving.
 		server.runCommand("effect clear @a");
 		server.runOnServer(minecraftServer -> minecraftServer.getPlayerList().getPlayers().getFirst().setHealth(20F));
 		server.runCommand("item replace entity @a hotbar.4 with minecraft:air");
@@ -1696,30 +1726,134 @@ public class JuiceClientGameTest implements FabricClientGameTest {
 		server.runCommand("item replace entity @a inventory.9 with minecraft:golden_apple 3");
 		context.waitTicks(5);
 		context.runOnClient(client -> JuiceClient.CONFIG.autoGap = true);
+		context.waitTicks(30);
+		check(context.computeOnClient(client -> hotbarSlotOf(client.player.getInventory(), Items.GOLDEN_APPLE) < 0
+				&& client.player.getInventory().getItem(18).is(Items.GOLDEN_APPLE)), "A golden apple shouldn't be moved at full health");
 
 		for (int tick = 0; tick < 30; tick++) {
 			context.runOnClient(client -> client.player.setDeltaMovement(0.2, client.player.getDeltaMovement().y, 0));
 			context.waitTicks(1);
+
+			if (tick == 3) {
+				// Hungry enough that health doesn't climb back above the level on its own.
+				server.runOnServer(minecraftServer -> {
+					var player = minecraftServer.getPlayerList().getPlayers().getFirst();
+					player.getFoodData().setFoodLevel(17);
+					player.setHealth(6F);
+				});
+			}
 		}
 
 		check(context.computeOnClient(client -> hotbarSlotOf(client.player.getInventory(), Items.GOLDEN_APPLE) < 0
 				&& client.player.getInventory().getItem(18).is(Items.GOLDEN_APPLE)), "A golden apple shouldn't be moved while running");
 		context.waitFor(client -> hotbarSlotOf(client.player.getInventory(), Items.GOLDEN_APPLE) >= 0, TIMEOUT_TICKS);
 		int stocked = context.computeOnClient(client -> hotbarSlotOf(client.player.getInventory(), Items.GOLDEN_APPLE));
-		context.waitTicks(20);
+		context.waitFor(client -> AutoEat.isEating(), TIMEOUT_TICKS);
+		check(context.computeOnClient(client -> client.player.getInventory().getSelectedSlot() == stocked), "The golden apple moved down should be eaten");
+		context.waitFor(client -> !AutoEat.isEating(), TIMEOUT_TICKS);
+		context.waitTicks(10);
 		check(server.computeOnServer(minecraftServer -> {
 			var inventory = minecraftServer.getPlayerList().getPlayers().getFirst().getInventory();
-			return inventory.getItem(stocked).is(Items.GOLDEN_APPLE) && inventory.getItem(stocked).getCount() == 3 && inventory.getItem(18).isEmpty()
+			return inventory.getItem(stocked).is(Items.GOLDEN_APPLE) && inventory.getItem(stocked).getCount() == 2 && inventory.getItem(18).isEmpty()
 					&& inventory.getItem(14).is(Items.ENCHANTED_GOLDEN_APPLE) && inventory.getItem(0).is(Items.IRON_SWORD);
-		}), "Once standing still, the golden apples should be in the hotbar, and the enchanted one left");
-		check(context.computeOnClient(client -> !AutoEat.isEating() && client.player.getInventory().getSelectedSlot() == 0), "A stocked golden apple shouldn't be eaten at full health");
+		}), "Once standing still, the golden apples should be in the hotbar, one eaten, and the enchanted one left");
+		check(context.computeOnClient(client -> client.player.getInventory().getSelectedSlot() == 0), "The sword should be back after the golden apple");
+
+		// With a full hotbar, the least useful thing makes way and goes where the apple was: the dirt, over the pickaxe,
+		// bread and cobwebs. The sword in hand, the axe, pearls, potion and shield are never moved out. Full health while
+		// the hotbar fills, so nothing comes down into a slot not yet filled.
+		server.runCommand("effect clear @a");
+		server.runOnServer(minecraftServer -> minecraftServer.getPlayerList().getPlayers().getFirst().setHealth(20F));
+		context.waitTicks(2);
+		server.runCommand("clear @a");
+		String[] hotbar = {"iron_sword", "diamond_axe", "ender_pearl 4", "bread 5", "stone_pickaxe", "cobweb 4", "dirt 32", "splash_potion", "shield"};
+
+		for (int slot = 0; slot < hotbar.length; slot++) {
+			server.runCommand("item replace entity @a hotbar." + slot + " with minecraft:" + hotbar[slot]);
+		}
+
+		server.runCommand("item replace entity @a inventory.9 with minecraft:golden_apple 2");
+		context.runOnClient(client -> client.player.getInventory().setSelectedSlot(0));
+		context.waitTicks(5);
+		int dirtWay = context.computeOnClient(client -> AutoEat.freeHotbarSlot(client.player.getInventory(), JuiceClient.CONFIG));
+		check(dirtWay == 6, "The dirt should make way for a golden apple, not slot " + dirtWay + ": "
+				+ context.computeOnClient(client -> client.player.getInventory().getItem(dirtWay < 0 ? 0 : dirtWay).toString()));
+		check(context.computeOnClient(client -> {
+			Inventory inventory = client.player.getInventory();
+			inventory.setSelectedSlot(6);
+			int slot = AutoEat.freeHotbarSlot(inventory, JuiceClient.CONFIG);
+			inventory.setSelectedSlot(0);
+			return slot == 3 || slot == 4 || slot == 5;
+		}), "With the dirt in hand, something else should make way");
+		server.runOnServer(minecraftServer -> {
+			var player = minecraftServer.getPlayerList().getPlayers().getFirst();
+			player.getFoodData().setFoodLevel(17);
+			player.setHealth(6F);
+		});
+		context.waitFor(client -> AutoEat.isEating(), TIMEOUT_TICKS);
+		check(context.computeOnClient(client -> client.player.getInventory().getSelectedSlot() == 6), "The golden apple should be eaten from where the dirt was");
+		context.waitFor(client -> !AutoEat.isEating(), TIMEOUT_TICKS);
+		context.waitTicks(10);
+		check(server.computeOnServer(minecraftServer -> {
+			var inventory = minecraftServer.getPlayerList().getPlayers().getFirst().getInventory();
+			return inventory.getItem(6).is(Items.GOLDEN_APPLE) && inventory.getItem(6).getCount() == 1 && inventory.getItem(18).is(Items.DIRT)
+					&& inventory.getItem(18).getCount() == 32 && inventory.getItem(0).is(Items.IRON_SWORD) && inventory.getItem(1).is(Items.DIAMOND_AXE)
+					&& inventory.getItem(2).is(Items.ENDER_PEARL) && inventory.getItem(3).is(Items.BREAD) && inventory.getItem(4).is(Items.STONE_PICKAXE)
+					&& inventory.getItem(5).is(Items.COBWEB) && inventory.getItem(7).is(Items.SPLASH_POTION) && inventory.getItem(8).is(Items.SHIELD);
+		}), "The dirt should have gone where the golden apple was, and the rest stayed");
+		check(context.computeOnClient(client -> client.player.getInventory().getSelectedSlot() == 0), "The sword should be back after the golden apple");
+
+		// With nothing worth giving up, no golden apple comes down.
+		server.runCommand("effect clear @a");
+		server.runOnServer(minecraftServer -> minecraftServer.getPlayerList().getPlayers().getFirst().setHealth(20F));
+		context.waitTicks(2);
+		server.runCommand("clear @a");
+		String[] kept = {"iron_sword", "diamond_axe", "ender_pearl 4", "bow", "crossbow", "trident", "splash_potion", "shield", "water_bucket"};
+
+		for (int slot = 0; slot < kept.length; slot++) {
+			server.runCommand("item replace entity @a hotbar." + slot + " with minecraft:" + kept[slot]);
+		}
+
+		server.runCommand("item replace entity @a inventory.9 with minecraft:golden_apple 2");
+		server.runOnServer(minecraftServer -> minecraftServer.getPlayerList().getPlayers().getFirst().setHealth(6F));
+		context.waitTicks(30);
+		check(context.computeOnClient(client -> client.player.getInventory().getItem(18).is(Items.GOLDEN_APPLE) && !AutoEat.isEating()),
+				"Nothing worth keeping should make way for a golden apple");
+
+		// Auto Gap comes before Auto Eat: health dropping low halfway through bread stops it for a golden apple.
+		server.runOnServer(minecraftServer -> minecraftServer.getPlayerList().getPlayers().getFirst().setHealth(20F));
+		context.waitTicks(2);
+		server.runCommand("clear @a");
+		server.runCommand("item replace entity @a hotbar.0 with minecraft:iron_sword");
+		server.runCommand("item replace entity @a hotbar.3 with minecraft:bread 8");
+		server.runCommand("item replace entity @a hotbar.5 with minecraft:golden_apple 2");
+		context.runOnClient(client -> {
+			client.player.getInventory().setSelectedSlot(0);
+			JuiceClient.CONFIG.autoEat = true;
+		});
+		context.waitTicks(5);
+		server.runOnServer(minecraftServer -> minecraftServer.getPlayerList().getPlayers().getFirst().getFoodData().setFoodLevel(10));
+		context.waitFor(client -> AutoEat.isEating() && client.player.getInventory().getSelectedSlot() == 3, TIMEOUT_TICKS);
+		context.waitTicks(5);
+		server.runOnServer(minecraftServer -> minecraftServer.getPlayerList().getPlayers().getFirst().setHealth(6F));
+		context.waitFor(client -> AutoEat.isEating() && client.player.getInventory().getSelectedSlot() == 5, 10);
+		check(context.computeOnClient(client -> client.player.getInventory().getItem(3).getCount() == 8), "The bread should be stopped for the golden apple");
+		context.waitFor(client -> !AutoEat.isEating() && client.player.hasEffect(net.minecraft.world.effect.MobEffects.REGENERATION), TIMEOUT_TICKS);
+		check(context.computeOnClient(client -> client.player.getInventory().getItem(5).getCount() == 1), "One golden apple should have been eaten");
+		context.runOnClient(client -> JuiceClient.CONFIG.autoEat = false);
+		server.runOnServer(minecraftServer -> minecraftServer.getPlayerList().getPlayers().getFirst().getFoodData().setFoodLevel(20));
+		context.waitFor(client -> !AutoEat.isEating(), TIMEOUT_TICKS);
 		server.runCommand("tp @a 8.5 100 8.5 -90 0");
 		server.runCommand("fill 9 99 8 30 99 8 minecraft:air");
 
 		// Back on only once health is full again and the apples are gone, so none is eaten on the way out.
 		server.runCommand("kill @e[type=minecraft:zombie]");
 		server.runCommand("effect clear @a");
-		server.runOnServer(minecraftServer -> minecraftServer.getPlayerList().getPlayers().getFirst().setHealth(20F));
+		server.runOnServer(minecraftServer -> {
+			var player = minecraftServer.getPlayerList().getPlayers().getFirst();
+			player.setHealth(20F);
+			player.getFoodData().setFoodLevel(20);
+		});
 		server.runCommand("clear @a");
 		server.runCommand("gamemode spectator @a");
 		server.runCommand("setblock 8 99 8 minecraft:air");
@@ -1962,6 +2096,82 @@ public class JuiceClientGameTest implements FabricClientGameTest {
 		check(server.computeOnServer(minecraftServer -> minecraftServer.getPlayerList().getPlayers().getFirst().getInventory().getSelectedSlot()) == 2, "The server should be back on the pickaxe");
 		server.runCommand("kill @e[type=minecraft:oak_boat]");
 		server.runCommand("kill @e[type=minecraft:item]");
+
+		// A minecart is hit with the fastest pickaxe, then the pickaxe that was in hand stays, from the shovel.
+		context.runOnClient(client -> client.player.getInventory().setSelectedSlot(4));
+		server.runCommand("summon minecraft:minecart 10.5 100 8.5 {NoGravity:1b}");
+		context.waitTicks(10);
+		int pickSlot = context.computeOnClient(client -> {
+			for (Entity entity : client.level.entitiesForRendering()) {
+				if (entity instanceof net.minecraft.world.entity.vehicle.minecart.AbstractMinecart) {
+					client.gameMode.attack(client.player, entity);
+					return client.player.getInventory().getSelectedSlot();
+				}
+			}
+
+			return -1;
+		});
+		check(pickSlot == 2, "Hitting a minecart should select the fastest pickaxe, not " + pickSlot);
+		context.waitTicks(30);
+		check(context.computeOnClient(client -> client.player.getInventory().getSelectedSlot() == 4), "The shovel should be back after hitting the minecart");
+		server.runCommand("kill @e[type=minecraft:minecart]");
+		server.runCommand("kill @e[type=minecraft:item]");
+		context.runOnClient(client -> client.player.getInventory().setSelectedSlot(2));
+		context.waitTicks(5);
+
+		// Right-clicking TNT lights it: the flint and steel comes down from the inventory, then the pickaxe is back.
+		server.runCommand("item replace entity @a inventory.0 with minecraft:flint_and_steel");
+		BlockPos tnt = new BlockPos(10, 100, 8);
+		server.runCommand("setblock 10 100 8 minecraft:tnt");
+		context.waitTicks(5);
+		int flintSlot = useOnBlock(context, server, tnt);
+		check(flintSlot >= 0 && flintSlot != 2 && context.computeOnClient(client -> client.player.getInventory().getItem(flintSlot).is(Items.FLINT_AND_STEEL)),
+				"Right-clicking TNT should bring down and select the flint and steel, not slot " + flintSlot);
+		check(server.computeOnServer(minecraftServer -> minecraftServer.overworld().getBlockState(tnt).isAir()), "The TNT should be lit");
+		context.waitTicks(SmartTool.RETURN_DELAY_TICKS + 5);
+		check(context.computeOnClient(client -> client.player.getInventory().getSelectedSlot() == 2), "The pickaxe should be back after lighting TNT");
+
+		// From the hotbar, straight away; turned off, nothing.
+		server.runCommand("setblock 10 100 8 minecraft:tnt");
+		context.waitTicks(5);
+		check(useOnBlock(context, server, tnt) == flintSlot, "The flint and steel in the hotbar should be selected");
+		context.waitTicks(SmartTool.RETURN_DELAY_TICKS + 5);
+		context.runOnClient(client -> JuiceClient.CONFIG.rightClickActivate = false);
+		server.runCommand("setblock 10 100 8 minecraft:tnt");
+		context.waitTicks(5);
+		check(useOnBlock(context, server, tnt) == 2, "With Right Click Activate off, the slot shouldn't change");
+		context.runOnClient(client -> JuiceClient.CONFIG.rightClickActivate = true);
+
+		// An end portal frame gets an eye of ender, brought down from the inventory, but not once it has one.
+		server.runCommand("item replace entity @a inventory.1 with minecraft:ender_eye 3");
+		server.runCommand("setblock 10 100 8 minecraft:end_portal_frame");
+		context.waitTicks(5);
+		int eyeSlot = useOnBlock(context, server, tnt);
+		check(eyeSlot != 2 && context.computeOnClient(client -> client.player.getInventory().getItem(eyeSlot).is(Items.ENDER_EYE)),
+				"Right-clicking an end portal frame should select the eye of ender, not slot " + eyeSlot);
+		check(server.computeOnServer(minecraftServer -> minecraftServer.overworld().getBlockState(tnt)
+				.getValue(net.minecraft.world.level.block.EndPortalFrameBlock.HAS_EYE)), "The eye should be in the frame");
+		context.waitTicks(SmartTool.RETURN_DELAY_TICKS + 5);
+		check(context.computeOnClient(client -> client.player.getInventory().getSelectedSlot() == 2), "The pickaxe should be back after placing the eye");
+		check(useOnBlock(context, server, tnt) == 2, "A frame that has an eye shouldn't change the slot");
+		server.runCommand("setblock 10 100 8 minecraft:air");
+
+		// A finished nether portal frame, 4 wide and 5 high, facing the player: clicking the inside of its bottom lights
+		// it with the flint and steel. Obsidian that isn't a frame leaves the slot alone.
+		server.runCommand("fill 11 99 7 11 103 10 minecraft:obsidian");
+		server.runCommand("fill 11 100 8 11 102 9 minecraft:air");
+		context.waitTicks(5);
+		check(useOnBlock(context, server, new BlockPos(11, 99, 8), net.minecraft.core.Direction.UP) == flintSlot, "Clicking inside a nether portal frame should select the flint and steel");
+		check(server.computeOnServer(minecraftServer -> minecraftServer.overworld().getBlockState(new BlockPos(11, 100, 8)).is(net.minecraft.world.level.block.Blocks.NETHER_PORTAL)),
+				"The nether portal should be lit");
+		context.waitTicks(SmartTool.RETURN_DELAY_TICKS + 5);
+		check(context.computeOnClient(client -> client.player.getInventory().getSelectedSlot() == 2), "The pickaxe should be back after lighting the portal");
+		check(useOnBlock(context, server, new BlockPos(11, 99, 7), net.minecraft.core.Direction.WEST) == 2, "Clicking the outside of the frame shouldn't change the slot");
+		server.runCommand("setblock 10 99 8 minecraft:obsidian");
+		context.waitTicks(5);
+		check(useOnBlock(context, server, new BlockPos(10, 99, 8), net.minecraft.core.Direction.UP) == 2, "Obsidian that isn't a portal frame shouldn't change the slot");
+		server.runCommand("fill 10 99 7 11 103 10 minecraft:air");
+		server.runCommand("setblock 8 99 8 minecraft:barrier");
 
 		server.runCommand("fill 9 100 7 9 102 9 minecraft:air");
 		server.runCommand("clear @a");
@@ -3218,6 +3428,22 @@ public class JuiceClientGameTest implements FabricClientGameTest {
 		return slot;
 	}
 
+	/** Right-clicks the block and returns the slot selected, with any lit TNT removed before it goes off. */
+	private static int useOnBlock(ClientGameTestContext context, TestServerContext server, BlockPos pos) {
+		return useOnBlock(context, server, pos, net.minecraft.core.Direction.WEST);
+	}
+
+	private static int useOnBlock(ClientGameTestContext context, TestServerContext server, BlockPos pos, net.minecraft.core.Direction face) {
+		int slot = context.computeOnClient(client -> {
+			client.gameMode.useItemOn(client.player, net.minecraft.world.InteractionHand.MAIN_HAND,
+					new net.minecraft.world.phys.BlockHitResult(net.minecraft.world.phys.Vec3.atCenterOf(pos), face, pos, false));
+			return client.player.getInventory().getSelectedSlot();
+		});
+		context.waitTicks(5);
+		server.runCommand("kill @e[type=minecraft:tnt]");
+		return slot;
+	}
+
 	/** Goes on mining a block, as holding the attack key would, for as long as the delay. */
 	private static void holdMining(ClientGameTestContext context, BlockPos pos) {
 		int delay = context.computeOnClient(client -> JuiceClient.CONFIG.smartToolDelay);
@@ -3373,6 +3599,93 @@ public class JuiceClientGameTest implements FabricClientGameTest {
 		context.waitTicks(5);
 	}
 
+	private static void testFullBright(ClientGameTestContext context, TestServerContext server, TestServerConnection connection) {
+		check(context.computeOnClient(client -> !JuiceClient.CONFIG.fullBright), "Full Bright should start off");
+
+		// At midnight, in a stone room with no light, under Blindness.
+		server.runCommand("time set midnight");
+		server.runCommand("gamerule advance_time false");
+		server.runCommand("fill -8 92 -48 8 108 -36 minecraft:stone");
+		server.runCommand("fill -7 93 -47 7 107 -37 minecraft:air");
+		server.runCommand("setblock 0 93 -46 minecraft:diamond_ore");
+		server.runCommand("tp @a 0.5 98 -38.5 180 20");
+		server.runCommand("gamemode survival @a");
+		server.runCommand("effect give @a minecraft:blindness infinite 0 true");
+		connection.waitForChunksRender();
+		context.waitTicks(20);
+		check(context.computeOnClient(client -> lightmap(client).ambientColor != LightmapRenderStateExtractor.WHITE
+				&& new BlindnessFogEnvironment().isApplicable(FogType.NONE, client.player)), "Without Full Bright, the dark and Blindness's fog should stay");
+		context.takeScreenshot("juiceclient_full_bright_off");
+
+		context.runOnClient(client -> JuiceClient.CONFIG.fullBright = true);
+		context.waitTicks(5);
+		check(context.computeOnClient(client -> {
+			LightmapRenderState state = lightmap(client);
+			return state.ambientColor == LightmapRenderStateExtractor.WHITE && state.darknessEffectScale == 0F
+					&& !new BlindnessFogEnvironment().isApplicable(FogType.NONE, client.player)
+					&& !new DarknessFogEnvironment().isApplicable(FogType.NONE, client.player);
+		}), "Full Bright should light everything fully, with no fog from Blindness or Darkness");
+		context.takeScreenshot("juiceclient_full_bright_on");
+
+		// Outside at midnight, the fog and sky toward the horizon are brightened as Night Vision would.
+		server.runCommand("effect clear @a");
+		server.runCommand("tp @a 0.5 104 40.5 0 0");
+		connection.waitForChunksRender();
+		context.waitTicks(10);
+		context.takeScreenshot("juiceclient_full_bright_horizon_on");
+		context.runOnClient(client -> JuiceClient.CONFIG.fullBright = false);
+		context.waitTicks(5);
+		context.takeScreenshot("juiceclient_full_bright_horizon_off");
+		context.runOnClient(client -> JuiceClient.CONFIG.fullBright = true);
+		context.waitTicks(5);
+
+		// For shader packs, a hidden Night Vision effect of the player's own, given back when the server clears effects
+		// and taken away when off. A real one from a potion stays.
+		check(context.computeOnClient(client -> FullBright.givesNightVision(client.player)
+				&& !client.player.getEffect(net.minecraft.world.effect.MobEffects.NIGHT_VISION).showIcon()), "Full Bright should give a hidden Night Vision effect");
+		server.runCommand("effect clear @a");
+		context.waitTicks(5);
+		check(context.computeOnClient(client -> FullBright.givesNightVision(client.player)), "Night Vision should be given back after effects are cleared");
+		context.runOnClient(client -> JuiceClient.CONFIG.fullBright = false);
+		context.waitTicks(2);
+		check(context.computeOnClient(client -> !client.player.hasEffect(net.minecraft.world.effect.MobEffects.NIGHT_VISION)), "Night Vision should go with Full Bright off");
+		context.runOnClient(client -> JuiceClient.CONFIG.fullBright = true);
+		context.waitTicks(2);
+		server.runCommand("effect give @a minecraft:night_vision 60 0");
+		context.waitTicks(5);
+		context.runOnClient(client -> JuiceClient.CONFIG.fullBright = false);
+		context.waitTicks(2);
+		check(context.computeOnClient(client -> client.player.hasEffect(net.minecraft.world.effect.MobEffects.NIGHT_VISION) && !FullBright.givesNightVision(client.player)),
+				"A real Night Vision effect should stay with Full Bright off");
+		server.runCommand("effect clear @a");
+		context.runOnClient(client -> JuiceClient.CONFIG.fullBright = true);
+		context.waitTicks(5);
+
+		// Not while the mod is off.
+		context.runOnClient(client -> JuiceClient.CONFIG.enabled = false);
+		check(context.computeOnClient(client -> lightmap(client).ambientColor != LightmapRenderStateExtractor.WHITE), "Full Bright shouldn't act with the mod off");
+		context.runOnClient(client -> {
+			JuiceClient.CONFIG.enabled = true;
+			JuiceClient.CONFIG.fullBright = false;
+		});
+
+		server.runCommand("effect clear @a");
+		server.runCommand("gamemode spectator @a");
+		server.runCommand("fill -8 92 -48 8 108 -36 minecraft:air");
+		server.runCommand("time set noon");
+		server.runCommand("tp @a 8.5 100 8.5 -90 0");
+		context.waitTicks(5);
+	}
+
+	/** The lightmap as it would be drawn now. */
+	private static LightmapRenderState lightmap(Minecraft client) {
+		LightmapRenderStateExtractor extractor = new LightmapRenderStateExtractor(client.gameRenderer, client);
+		LightmapRenderState state = new LightmapRenderState();
+		extractor.tick();
+		extractor.extract(state, 1F);
+		return state;
+	}
+
 	private static void testXRay(ClientGameTestContext context, TestServerContext server, TestServerConnection connection) {
 		check(context.computeOnClient(client -> !JuiceClient.CONFIG.xrayEnabled), "X-Ray should start off");
 
@@ -3477,6 +3790,31 @@ public class JuiceClientGameTest implements FabricClientGameTest {
 		context.waitFor(client -> !JuiceClient.CONFIG.enabled, TIMEOUT_TICKS);
 		context.getInput().pressKey(InputConstants.Type.KEYSYM.getOrCreate(GLFW.GLFW_KEY_L));
 		context.waitFor(client -> JuiceClient.CONFIG.enabled, TIMEOUT_TICKS);
+
+		// Open Settings starts unbound; once given a key, it opens the settings from the game.
+		check(context.computeOnClient(client -> settingsKey(client).isUnbound()), "Open Settings should start unbound");
+		context.runOnClient(client -> {
+			settingsKey(client).setKey(InputConstants.Type.KEYSYM.getOrCreate(GLFW.GLFW_KEY_F7));
+			KeyMapping.resetMapping();
+		});
+		context.waitTicks(2);
+		context.getInput().pressKey(InputConstants.Type.KEYSYM.getOrCreate(GLFW.GLFW_KEY_F7));
+		context.waitFor(client -> client.gui.screen() instanceof com.juiceclient.JuiceClientConfigScreen, TIMEOUT_TICKS);
+		context.setScreen(() -> null);
+		context.runOnClient(client -> {
+			settingsKey(client).setKey(InputConstants.UNKNOWN);
+			KeyMapping.resetMapping();
+		});
+	}
+
+	private static KeyMapping settingsKey(Minecraft client) {
+		for (KeyMapping mapping : client.options.keyMappings) {
+			if (mapping.getName().equals("key.juiceclient.openSettings")) {
+				return mapping;
+			}
+		}
+
+		throw new AssertionError("No Open Settings key");
 	}
 
 	private static void testBlockHighlightFade() {

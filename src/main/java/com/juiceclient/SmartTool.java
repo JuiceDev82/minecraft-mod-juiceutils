@@ -8,7 +8,10 @@ import net.fabricmc.fabric.api.tag.convention.v2.ConventionalBlockTags;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
@@ -18,6 +21,7 @@ import net.minecraft.tags.TagKey;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.vehicle.boat.AbstractBoat;
+import net.minecraft.world.entity.vehicle.minecart.AbstractMinecart;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -25,14 +29,18 @@ import net.minecraft.world.item.enchantment.Enchantment;
 import net.minecraft.world.item.enchantment.EnchantmentHelper;
 import net.minecraft.world.item.enchantment.Enchantments;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.EndPortalFrameBlock;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.portal.PortalShape;
+import net.minecraft.world.phys.BlockHitResult;
 
 /**
  * When the player starts mining a block, selects the best tool of the right kind in the hotbar: a pickaxe for stone
  * and ores, a shovel for dirt and sand, an axe for wood, a hoe for sculk, shears or else a sword for cobwebs, and shears
  * or else a bare hand for wool. A worse one of the same kind in hand is swapped too.
- * Ender chests and glass, which break into nothing useful otherwise, prefer a tool with Silk Touch. Boats get an axe.
+ * Ender chests and glass, which break into nothing useful otherwise, prefer a tool with Silk Touch. Boats get an axe, and minecarts a pickaxe.
  */
 public final class SmartTool {
 	/** Blocks, the tools for them, and among those the ones used first whenever there's one, ahead of any speed. */
@@ -193,7 +201,7 @@ public final class SmartTool {
 	// What was in hand before the first switch, gone back to once the player stops mining.
 	private static int returnSlot = -1;
 	private static int toolSlot;
-	/** Boats take a few clicks to break, so the axe stays in hand for a second after each hit. */
+	/** Boats and minecarts take a few clicks to break, so the tool stays in hand for a second after each hit. */
 	private static final int BOAT_HOLD_TICKS = 20;
 	private static int lastBoatHit = Integer.MIN_VALUE / 2;
 	/** How long after mining stops the tool stays in hand, so moving on to the next block doesn't swap back and forth. */
@@ -242,16 +250,23 @@ public final class SmartTool {
 	}
 
 	/**
-	 * Called as the player hits an entity: a boat is broken with an axe, switched to right away since each click
+	 * Called as the player hits an entity: a boat is broken with an axe and a minecart with a pickaxe, switched to
+	 * right away since each click
 	 * is a hit of its own.
 	 */
 	public static void attack(LocalPlayer player, Entity target) {
-		if (!(target instanceof AbstractBoat)) {
+		// Planks stand in for a boat, so the axe is chosen as it would be for wood, and stone for a minecart.
+		BlockState standIn;
+
+		if (target instanceof AbstractBoat) {
+			standIn = Blocks.OAK_PLANKS.defaultBlockState();
+		} else if (target instanceof AbstractMinecart) {
+			standIn = Blocks.STONE.defaultBlockState();
+		} else {
 			return;
 		}
 
-		// Planks stand in for the boat, so the axe is chosen as it would be for wood.
-		int slot = slotFor(player, Blocks.OAK_PLANKS.defaultBlockState());
+		int slot = slotFor(player, standIn);
 		pendingPos = null;
 
 		if (slot >= 0) {
@@ -303,7 +318,7 @@ public final class SmartTool {
 			if (player == null || player.getInventory().getSelectedSlot() != toolSlot) {
 				// The player picked another slot themselves, which is kept.
 				returnSlot = -1;
-			} else if (!client.options.keyAttack.isDown() && ticks - lastMined > RETURN_DELAY_TICKS && ticks - lastBoatHit > BOAT_HOLD_TICKS) {
+			} else if (!client.options.keyAttack.isDown() && !client.options.keyUse.isDown() && ticks - lastMined > RETURN_DELAY_TICKS && ticks - lastBoatHit > BOAT_HOLD_TICKS) {
 				// Released for half a second: back to what was in hand. The server is told as the game mode ticks next.
 				player.getInventory().setSelectedSlot(returnSlot);
 				returnSlot = -1;
@@ -311,6 +326,132 @@ public final class SmartTool {
 		}
 
 		ticks++;
+	}
+
+	/** Which right-clicks an activation is for: the block clicked, and where and on which side. */
+	private interface Target {
+		boolean test(Level level, BlockHitResult hit, BlockState state);
+	}
+
+	/** A kind of block a right-click activates with the right item in hand, and those items, best first. */
+	private record Activation(Target target, List<Item> items) {
+	}
+
+	private static final List<Item> IGNITERS = List.of(Items.FLINT_AND_STEEL, Items.FIRE_CHARGE);
+
+	/**
+	 * Right Click Activate: TNT is lit with flint and steel, or else a fire charge, as is a nether portal frame, and an
+	 * end portal frame without an eye gets an eye of ender.
+	 */
+	private static final List<Activation> ACTIVATIONS = List.of(
+			new Activation((level, hit, state) -> state.is(Blocks.TNT), IGNITERS),
+			new Activation(SmartTool::lightsPortal, IGNITERS),
+			new Activation((level, hit, state) -> state.is(Blocks.END_PORTAL_FRAME) && !state.getValue(EndPortalFrameBlock.HAS_EYE), List.of(Items.ENDER_EYE)));
+
+	/**
+	 * Whether fire on the clicked side of this obsidian would light a nether portal: inside a finished, empty frame, in
+	 * the Overworld or the Nether. Only then, so that building with obsidian doesn't bring out the flint and steel.
+	 */
+	private static boolean lightsPortal(Level level, BlockHitResult hit, BlockState state) {
+		if (!state.is(Blocks.OBSIDIAN) || (level.dimension() != Level.OVERWORLD && level.dimension() != Level.NETHER)) {
+			return false;
+		}
+
+		BlockPos fire = hit.getBlockPos().relative(hit.getDirection());
+
+		if (!level.getBlockState(fire).isAir()) {
+			return false;
+		}
+
+		return PortalShape.findEmptyPortalShape(level, fire, Direction.Axis.X).isPresent()
+				|| PortalShape.findEmptyPortalShape(level, fire, Direction.Axis.Z).isPresent();
+	}
+
+	/**
+	 * Called as the player right-clicks a block, before the server is told: a block in {@link #ACTIVATIONS} gets its
+	 * item, from the hotbar, or else brought down from the inventory while standing still. Not while sneaking, so that
+	 * a block can still be placed against it. Returns whether the slot was changed.
+	 */
+	public static boolean useOn(Minecraft client, LocalPlayer player, InteractionHand hand, BlockHitResult hit) {
+		JuiceClientConfig config = JuiceClient.CONFIG;
+
+		if (hand != InteractionHand.MAIN_HAND || !config.enabled || !config.smartTool || !config.rightClickActivate || player.isSpectator()
+				|| player.isSecondaryUseActive() || HeldUse.isActive()) {
+			return false;
+		}
+
+		Activation activation = activationFor(player.level(), hit);
+
+		if (activation == null) {
+			return false;
+		}
+
+		Inventory inventory = player.getInventory();
+
+		if (activates(activation, inventory.getSelectedItem()) || activates(activation, player.getOffhandItem())) {
+			// Already in hand: what was in hand before stays to go back to.
+			lastMined = ticks;
+			return false;
+		}
+
+		int slot = activator(activation, inventory, 0, Inventory.getSelectionSize());
+
+		if (slot < 0) {
+			int stored = activator(activation, inventory, Inventory.getSelectionSize(), Inventory.INVENTORY_SIZE);
+
+			// Moving items while running gets the player held back by anticheats, so only standing still.
+			if (stored < 0 || client.gui.screen() != null || !player.inventoryMenu.getCarried().isEmpty() || AutoTotem.isMoving(player)) {
+				return false;
+			}
+
+			slot = AutoEat.freeHotbarSlot(inventory, config);
+
+			if (slot < 0) {
+				return false;
+			}
+
+			client.gameMode.handleContainerInput(player.inventoryMenu.containerId, stored, slot, ContainerInput.SWAP, player);
+			InventoryClicks.finish(client, player);
+		}
+
+		pendingPos = null;
+		switchTo(player, slot);
+		lastMined = ticks;
+		return true;
+	}
+
+	private static Activation activationFor(Level level, BlockHitResult hit) {
+		BlockState state = level.getBlockState(hit.getBlockPos());
+
+		for (Activation activation : ACTIVATIONS) {
+			if (activation.target().test(level, hit, state)) {
+				return activation;
+			}
+		}
+
+		return null;
+	}
+
+	private static boolean activates(Activation activation, ItemStack stack) {
+		return activation.items().contains(stack.getItem());
+	}
+
+	/** The slot between {@code from} and {@code to} with the best of the activation's items that won't break, or -1. */
+	private static int activator(Activation activation, Inventory inventory, int from, int to) {
+		int best = -1;
+		int bestRank = Integer.MAX_VALUE;
+
+		for (int slot = from; slot < to; slot++) {
+			ItemStack stack = inventory.getItem(slot);
+			int rank = activation.items().indexOf(stack.getItem());
+
+			if (rank >= 0 && rank < bestRank && !nearlyBroken(stack)) {
+				best = slot;
+				bestRank = rank;
+			}
+		}
+
+		return best;
 	}
 
 	/** Mining on from one block to another keeps the slot from before the first switch to go back to. */

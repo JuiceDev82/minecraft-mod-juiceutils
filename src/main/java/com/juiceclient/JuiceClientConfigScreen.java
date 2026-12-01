@@ -392,6 +392,9 @@ public class JuiceClientConfigScreen extends OptionsSubScreen {
 						value -> config.smartToolDelay = value
 				)
 		);
+		this.list.addBig(OptionInstance.createBoolean("options.juiceclient.rightClickActivate",
+				OptionInstance.cachedConstantTooltip(Component.translatable("options.juiceclient.rightClickActivate.tooltip")), config.rightClickActivate,
+				value -> config.rightClickActivate = value));
 		this.addSubsection("options.juiceclient.subsection.food");
 		this.list.addSmall(
 				OptionInstance.createBoolean("options.juiceclient.autoEat", config.autoEat, value -> config.autoEat = value),
@@ -620,6 +623,9 @@ public class JuiceClientConfigScreen extends OptionsSubScreen {
 		this.list.addBig(OptionInstance.createBoolean("options.juiceclient.armorStatus",
 				OptionInstance.cachedConstantTooltip(Component.translatable("options.juiceclient.armorStatus.tooltip")), config.armorStatus,
 				value -> config.armorStatus = value));
+		this.list.addBig(OptionInstance.createBoolean("options.juiceclient.fullBright",
+				OptionInstance.cachedConstantTooltip(Component.translatable("options.juiceclient.fullBright.tooltip")), config.fullBright,
+				value -> config.fullBright = value));
 
 		this.addSection("options.juiceclient.section.freeLook");
 		this.list.addBig(new OptionInstance<>(
