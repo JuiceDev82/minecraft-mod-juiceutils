@@ -106,6 +106,7 @@ public final class ModuleSplash {
 		List<Component> mobs = new ArrayList<>();
 		addIf(mobs, config.showHostileMobs, Component.translatable("options.juiceclient.showHostileMobs"));
 		addIf(mobs, config.mobWarning, Component.translatable("options.juiceclient.mobWarning"));
+		addIf(mobs, config.mobTracers && config.hasMobTracers(), Component.translatable("options.juiceclient.mobTracers"));
 		addIf(mobs, config.showPlayers, Component.translatable(config.showPlayerTracers ? "options.juiceclient.splash.playersAndTracers" : "options.juiceclient.showPlayers"));
 		addIf(mobs, config.playerAlerts, Component.translatable("options.juiceclient.playerAlerts"));
 		addGroup(groups, "mobs", mobs, ChatFormatting.GREEN);
@@ -126,6 +127,9 @@ public final class ModuleSplash {
 
 		List<Component> tools = new ArrayList<>();
 		addIf(tools, config.smartTool, Component.translatable("options.juiceclient.smartTool"));
+		addIf(tools, config.lavaGuard, Component.translatable("options.juiceclient.lavaGuard"));
+		addIf(tools, config.fallGuard, Component.translatable("options.juiceclient.fallGuard"));
+		addIf(tools, config.hotbarFill && config.hasHotbarSlots(), Component.translatable("options.juiceclient.hotbarFill"));
 		addIf(tools, config.autoEat, Component.translatable("options.juiceclient.autoEat"));
 		addIf(tools, config.autoTotem, Component.translatable("options.juiceclient.autoTotem"));
 		addIf(tools, config.autoArmor, Component.translatable("options.juiceclient.autoArmor"));

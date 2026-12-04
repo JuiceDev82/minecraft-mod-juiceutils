@@ -22,6 +22,8 @@ Because the mod is client-only, it works on any server. The server doesn't need 
 - **Mobs and players:** outlines hostile mobs and other players along their shape. Warns you when a hostile mob is
   close; piglins and zombified piglins only count when they're aggressive. A message and a ding tell you when a player
   comes into or goes out of range.
+- **Mob Tracers:** draws a red line, through walls, to every mob of the types you choose under Traced Mobs, up to the
+  64 nearest. The list is separate from the outlined mobs, and the color can be changed.
 - **Items:** labels dropped items and outlines them along their shape, with the label in the outline color.
 - **Name Tags:** shows the name above the entities and blocks you choose, such as "Acacia Boat" above a boat.
 - **X-Ray:** shows only the blocks you choose.
@@ -45,12 +47,28 @@ Because the mod is client-only, it works on any server. The server doesn't need 
   when you let go.
   With Right Click Activate, right-clicking a block that needs an item switches to it: flint and steel, or a fire
   charge, for TNT and for the inside of a finished nether portal frame, and an eye of ender for an empty end portal
-  frame. Other obsidian, as when building, is left alone. From your inventory, it's moved into the hotbar
+  frame; other obsidian, as when building, is left alone. Right-clicking water places a boat, a plain one before a chest
+  boat, unless you hold something that works on water, like a bucket. From your inventory, it's moved into the hotbar
   while you stand still. Sneak to place a block against it instead.
+- **Lava Guard:** won't break a block with lava above it, behind it or beside it, or below it when you stand on it,
+  so mining through the Nether doesn't let lava out onto you. It says where the lava is, with a pop. Let go and click
+  the block again within two seconds to break it anyway; holding the button down never does. Nothing is sent to the
+  server for a stopped block.
+- **Fall Guard:** works like Lava Guard for the block you're standing on: it won't break it when there are 10 or more
+  blocks of air under it. Standing over the edge of another block, or with water, a cobweb or powder snow in the drop,
+  it breaks as usual. Click again within two seconds to break it anyway.
+- **Hotbar Fill:** assign each hotbar slot something to keep in it under Hotbar Slots: a sword, axe, pickaxe, shovel,
+  hoe, mace, spear, bow, crossbow, trident, food, golden apples, ender pearls, wind charges, rockets, a water bucket,
+  cobwebs, potions, a totem, blocks or torches, or one item you choose, such as steak. Once an assigned slot has been
+  empty for the chosen time, the best match in your inventory is moved into it: the best sword or tool, never a nearly
+  broken one, the most filling food, a golden apple before an enchanted one, the blocks quickest to break (netherrack
+  or dirt, then stone, then wood or cobblestone, and obsidian last; of equal blocks, the same as before), and for potions the same
+  kind as was there before. From Hotbar assigns every slot from what's in it now. Items are only moved while you stand
+  still, and Auto Eat, Auto Gap and Right Click Activate leave an assigned slot free for what it's kept for.
 - **Auto Eat:** eats the best food in your hotbar when your hunger drops to a level you choose, or when your health is
   low. When your hotbar runs out of food, it moves the best food from the rest of your inventory into it once you stand
   still, as moving items while running gets you held back on many servers. While a hostile
-  mob is within 5 blocks, by default, and not behind a wall, it waits, and stops a meal it's eating, as eating slows you down.
+  mob is within 10 blocks, by default, and not behind a wall, it waits, and stops a meal it's eating, as eating slows you down.
 - **Auto Gap:** at or below 5 hearts, by default, without Regeneration, eats a golden apple from your hotbar for its
   Regeneration, then goes back to your slot. An enchanted golden apple is only eaten when there's no golden apple. It
   comes before Auto Eat, stopping a meal partway through for the apple, and doesn't wait for mobs nearby. With none in
@@ -62,6 +80,10 @@ Because the mod is client-only, it works on any server. The server doesn't need 
   once your health and hunger are full again, at least 15 seconds have passed and you're standing still. If the server
   undoes either swap, it's done again.
   A fall that could kill you, or one into lava from any height, also puts a totem in straight away, long before you land.
+  While you're moving or falling, a totem in your hotbar goes in the way the swap-hands key does it, since many
+  anticheats undo inventory moves made then; your slot in hand comes back straight after. To have one ready while a
+  shield is in your offhand, one totem is kept in your hotbar, moved there while you stand still (Spare Totem In
+  Hotbar). Standing still, or with no totem in the hotbar, it goes in through the inventory as before.
 - **Auto Armor:** wears the best armor in your inventory, counting protection enchantments, one piece every half second.
   While an elytra is on, no chestplate goes on. Anything with Curse of Binding is never put on.
 - **Auto Drop:** drops the items you choose, such as junk picked up while mining, once you've stood still for half a

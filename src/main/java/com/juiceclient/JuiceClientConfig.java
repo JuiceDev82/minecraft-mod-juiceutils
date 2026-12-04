@@ -46,6 +46,8 @@ public final class JuiceClientConfig {
 	public static final int MAX_AUTO_CLUTCH_HEIGHT = 64;
 	public static final int MAX_AUTO_WEAPON_RETURN = 200;
 	public static final int MAX_SORT_DELAY = 10;
+	public static final int MAX_HOTBAR_FILL_DELAY = 100;
+	public static final int HOTBAR_SLOTS = 9;
 	public static final int MIN_NAME_TAG_RANGE = 8;
 	public static final int MAX_NAME_TAG_RANGE = 64;
 	public static final int MAX_MOB_WARNING_DISTANCE = 32;
@@ -162,6 +164,17 @@ public final class JuiceClientConfig {
 	public int smartToolDelay = 10;
 	/** Smart Tool: right-clicking a block that an item activates, such as TNT, switches to that item. */
 	public boolean rightClickActivate = true;
+	/** Stops a block from being broken when lava would flow out at the player, until it's clicked again. */
+	public boolean lavaGuard = true;
+	public boolean fallGuard = true;
+	/** Keeps the hotbar slots assigned in {@link #hotbarSlotKinds} filled from the inventory. */
+	public boolean hotbarFill = true;
+	/** Ticks an assigned slot stays empty before it's filled. */
+	public int hotbarFillDelay = 20;
+	/** What each hotbar slot is kept filled with. */
+	public HotbarSlotKind[] hotbarSlotKinds = defaultHotbarSlotKinds();
+	/** For a slot of {@link HotbarSlotKind#ITEM}, the id of the item, otherwise empty. */
+	public String[] hotbarSlotItems = defaultHotbarSlotItems();
 	public boolean autoEat = true;
 	/** Whether food from the rest of the inventory is moved into the hotbar once the hotbar has none. */
 	public boolean autoEatResupply = true;
@@ -169,6 +182,7 @@ public final class JuiceClientConfig {
 	public boolean autoTotem = true;
 	/** A fall that could kill also puts a totem in straight away, as low health does. */
 	public boolean autoTotemFalls = true;
+	public boolean autoTotemHotbar = true;
 	public boolean autoArmor = true;
 	/** Items on the Auto Drop list are thrown out as soon as they're in the inventory. */
 	public boolean autoDrop = true;
@@ -201,7 +215,7 @@ public final class JuiceClientConfig {
 	/** Also eats once health is below this percent of the maximum. 0 turns it off. */
 	public int autoEatHealth = 50;
 	/** Auto Eat waits while a hostile mob is within this many blocks; 0 for never. */
-	public int autoEatMobRange = 5;
+	public int autoEatMobRange = 10;
 	/** Eats a golden apple at or below {@link #autoGapHealth} hearts, for its Regeneration. */
 	public boolean autoGap = true;
 	public int autoGapHealth = 5;
@@ -211,6 +225,9 @@ public final class JuiceClientConfig {
 	public int fillOpacity = 9;
 	public String hostileMobColor = "FFFF3333";
 	public String playerColor = "FF55AAFF";
+	/** Draws a tracer to every mob of a type in {@link #mobTracerIds}. */
+	public boolean mobTracers = true;
+	public String mobTracerColor = "FFFF0000";
 	public float lineWidth = 2.0F;
 	public static final int MIN_LABEL_SIZE = 50;
 	public static final int MAX_LABEL_SIZE = 150;
@@ -222,6 +239,7 @@ public final class JuiceClientConfig {
 	private TreeSet<String> excludedBlocks = new TreeSet<>(DEFAULT_EXCLUDED_BLOCKS);
 	// Only what differs from the default, so that hostile mobs from a newly added mod are on the list without asking.
 	private TreeSet<String> mobOverrides = new TreeSet<>();
+	private TreeSet<String> mobTracerIds = new TreeSet<>();
 	private TreeSet<String> xrayBlockIds = new TreeSet<>(DEFAULT_XRAY_BLOCKS);
 	private TreeSet<String> putAllItemIds = new TreeSet<>();
 	private TreeSet<String> autoDropItemIds = new TreeSet<>();
@@ -241,6 +259,8 @@ public final class JuiceClientConfig {
 	private transient Path file;
 	private transient Set<Block> excluded;
 	private transient Set<EntityType<?>> mobOverrideTypes;
+	private transient Set<EntityType<?>> mobTracerTypes;
+	private transient int mobTracerArgb;
 	/** Replaced rather than changed, so that X-Ray can tell when to rebuild. */
 	private transient Set<Block> xrayBlockSet;
 	private transient Set<EntityType<?>> nameTagEntitySet;
@@ -341,11 +361,20 @@ public final class JuiceClientConfig {
 		config.armorStatus = Boolean.parseBoolean(properties.getProperty("armorStatus", String.valueOf(config.armorStatus)));
 		config.fullBright = Boolean.parseBoolean(properties.getProperty("fullBright", String.valueOf(config.fullBright)));
 		config.rightClickActivate = Boolean.parseBoolean(properties.getProperty("rightClickActivate", String.valueOf(config.rightClickActivate)));
+		config.lavaGuard = Boolean.parseBoolean(properties.getProperty("lavaGuard", String.valueOf(config.lavaGuard)));
+		config.fallGuard = Boolean.parseBoolean(properties.getProperty("fallGuard", String.valueOf(config.fallGuard)));
+		config.hotbarFill = Boolean.parseBoolean(properties.getProperty("hotbarFill", String.valueOf(config.hotbarFill)));
+		config.hotbarFillDelay = Mth.clamp(readInt(properties, "hotbarFillDelay", config.hotbarFillDelay), 0, MAX_HOTBAR_FILL_DELAY);
+
+		for (int slot = 0; slot < HOTBAR_SLOTS; slot++) {
+			config.setHotbarSlot(slot, properties.getProperty("hotbarSlot" + (slot + 1), ""));
+		}
 		config.smartToolDelay = Mth.clamp(readInt(properties, "smartToolDelay", config.smartToolDelay), 0, MAX_SMART_TOOL_DELAY);
 		config.autoEat = Boolean.parseBoolean(properties.getProperty("autoEat", String.valueOf(config.autoEat)));
 		config.takeAll = Boolean.parseBoolean(properties.getProperty("takeAll", String.valueOf(config.takeAll)));
 		config.autoTotem = Boolean.parseBoolean(properties.getProperty("autoTotem", String.valueOf(config.autoTotem)));
 		config.autoTotemFalls = Boolean.parseBoolean(properties.getProperty("autoTotemFalls", String.valueOf(config.autoTotemFalls)));
+		config.autoTotemHotbar = Boolean.parseBoolean(properties.getProperty("autoTotemHotbar", String.valueOf(config.autoTotemHotbar)));
 		config.autoArmor = Boolean.parseBoolean(properties.getProperty("autoArmor", String.valueOf(config.autoArmor)));
 		config.autoDrop = Boolean.parseBoolean(properties.getProperty("autoDrop", String.valueOf(config.autoDrop)));
 		config.antiDrop = Boolean.parseBoolean(properties.getProperty("antiDrop", String.valueOf(config.antiDrop)));
@@ -382,6 +411,9 @@ public final class JuiceClientConfig {
 		}
 
 		readIds(properties.getProperty("autoDropItems", ""), config.autoDropItemIds);
+		readIds(properties.getProperty("mobTracerMobs", ""), config.mobTracerIds);
+		config.mobTracers = Boolean.parseBoolean(properties.getProperty("mobTracers", String.valueOf(config.mobTracers)));
+		config.mobTracerColor = properties.getProperty("mobTracerColor", config.mobTracerColor);
 		readIds(properties.getProperty("antiDropItems", ""), config.antiDropItemIds);
 		readIds(properties.getProperty("sortFront", ""), config.sortFrontIds);
 		readIds(properties.getProperty("sortBack", ""), config.sortBackIds);
@@ -622,15 +654,27 @@ public final class JuiceClientConfig {
 		properties.setProperty("fullBright", String.valueOf(this.fullBright));
 		properties.setProperty("smartToolDelay", String.valueOf(this.smartToolDelay));
 		properties.setProperty("rightClickActivate", String.valueOf(this.rightClickActivate));
+		properties.setProperty("lavaGuard", String.valueOf(this.lavaGuard));
+		properties.setProperty("fallGuard", String.valueOf(this.fallGuard));
+		properties.setProperty("hotbarFill", String.valueOf(this.hotbarFill));
+		properties.setProperty("hotbarFillDelay", String.valueOf(this.hotbarFillDelay));
+
+		for (int slot = 0; slot < HOTBAR_SLOTS; slot++) {
+			properties.setProperty("hotbarSlot" + (slot + 1), this.hotbarSlotValue(slot));
+		}
 		properties.setProperty("autoEat", String.valueOf(this.autoEat));
 		properties.setProperty("quickUseAction", this.quickUseAction.name());
 		properties.setProperty("takeAll", String.valueOf(this.takeAll));
 		properties.setProperty("autoTotem", String.valueOf(this.autoTotem));
 		properties.setProperty("autoTotemFalls", String.valueOf(this.autoTotemFalls));
+		properties.setProperty("autoTotemHotbar", String.valueOf(this.autoTotemHotbar));
 		properties.setProperty("autoEatResupply", String.valueOf(this.autoEatResupply));
 		properties.setProperty("autoArmor", String.valueOf(this.autoArmor));
 		properties.setProperty("autoDrop", String.valueOf(this.autoDrop));
 		properties.setProperty("autoDropItems", String.join(",", this.autoDropItemIds));
+		properties.setProperty("mobTracerMobs", String.join(",", this.mobTracerIds));
+		properties.setProperty("mobTracers", String.valueOf(this.mobTracers));
+		properties.setProperty("mobTracerColor", this.mobTracerColor);
 		properties.setProperty("antiDrop", String.valueOf(this.antiDrop));
 		properties.setProperty("antiDropItems", String.join(",", this.antiDropItemIds));
 		properties.setProperty("autoWeapon", String.valueOf(this.autoWeapon));
@@ -693,6 +737,81 @@ public final class JuiceClientConfig {
 	 * Takes on every setting of another config, such as one just imported, keeping this one's file. Everything that's
 	 * worked out from the settings is worked out again.
 	 */
+	private static HotbarSlotKind[] defaultHotbarSlotKinds() {
+		HotbarSlotKind[] kinds = new HotbarSlotKind[HOTBAR_SLOTS];
+		java.util.Arrays.fill(kinds, HotbarSlotKind.NONE);
+		return kinds;
+	}
+
+	private static String[] defaultHotbarSlotItems() {
+		String[] items = new String[HOTBAR_SLOTS];
+		java.util.Arrays.fill(items, "");
+		return items;
+	}
+
+	public boolean hasHotbarSlots() {
+		return java.util.Arrays.stream(this.hotbarSlotKinds).anyMatch(kind -> kind != HotbarSlotKind.NONE);
+	}
+
+	public HotbarSlotKind hotbarSlotKind(int slot) {
+		return slot >= 0 && slot < HOTBAR_SLOTS ? this.hotbarSlotKinds[slot] : HotbarSlotKind.NONE;
+	}
+
+	/** The item chosen for a slot of {@link HotbarSlotKind#ITEM}, or null when it has none or it's no longer in the game. */
+	public net.minecraft.world.item.@org.jspecify.annotations.Nullable Item hotbarSlotItem(int slot) {
+		net.minecraft.resources.Identifier id = net.minecraft.resources.Identifier.tryParse(this.hotbarSlotItems[slot]);
+		return id == null ? null : net.minecraft.core.registries.BuiltInRegistries.ITEM.getOptional(id).orElse(null);
+	}
+
+	/** Whether the stack is what this hotbar slot is kept filled with. */
+	public boolean hotbarSlotMatches(int slot, net.minecraft.world.item.ItemStack stack) {
+		HotbarSlotKind kind = this.hotbarSlotKind(slot);
+
+		if (kind == HotbarSlotKind.ITEM) {
+			net.minecraft.world.item.Item item = this.hotbarSlotItem(slot);
+			return item != null && !stack.isEmpty() && stack.is(item);
+		}
+
+		return kind.matches(stack);
+	}
+
+	public void setHotbarSlotKind(int slot, HotbarSlotKind kind) {
+		this.hotbarSlotKinds[slot] = kind;
+	}
+
+	public void setHotbarSlotItem(int slot, net.minecraft.world.item.Item item) {
+		this.hotbarSlotKinds[slot] = HotbarSlotKind.ITEM;
+		this.hotbarSlotItems[slot] = net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(item).toString();
+	}
+
+	/** As saved: empty, a kind such as {@code sword}, or {@code item:} and an item id. */
+	private String hotbarSlotValue(int slot) {
+		HotbarSlotKind kind = this.hotbarSlotKinds[slot];
+
+		if (kind == HotbarSlotKind.ITEM) {
+			return "item:" + this.hotbarSlotItems[slot];
+		}
+
+		return kind == HotbarSlotKind.NONE ? "" : kind.name().toLowerCase(java.util.Locale.ROOT);
+	}
+
+	private void setHotbarSlot(int slot, String value) {
+		this.hotbarSlotKinds[slot] = HotbarSlotKind.NONE;
+		this.hotbarSlotItems[slot] = "";
+
+		if (value.startsWith("item:")) {
+			this.hotbarSlotKinds[slot] = HotbarSlotKind.ITEM;
+			this.hotbarSlotItems[slot] = value.substring("item:".length());
+			return;
+		}
+
+		for (HotbarSlotKind kind : HotbarSlotKind.values()) {
+			if (kind != HotbarSlotKind.ITEM && kind.name().equalsIgnoreCase(value)) {
+				this.hotbarSlotKinds[slot] = kind;
+			}
+		}
+	}
+
 	public void copyFrom(JuiceClientConfig other) {
 		for (java.lang.reflect.Field field : JuiceClientConfig.class.getDeclaredFields()) {
 			if (java.lang.reflect.Modifier.isStatic(field.getModifiers()) || field.getName().equals("file")) {
@@ -724,6 +843,7 @@ public final class JuiceClientConfig {
 	public void refreshColors() {
 		this.hostileMobArgb = parseColor(this.hostileMobColor, 0xFFFF3333);
 		this.playerArgb = parseColor(this.playerColor, 0xFF55AAFF);
+		this.mobTracerArgb = parseColor(this.mobTracerColor, 0xFFFF0000);
 		this.itemArgb = parseColor(this.itemColor, 0xFFFFCC33);
 		this.trajectoryArgb = parseColor(this.trajectoryColor, 0xFFFFFFFF);
 	}
@@ -742,6 +862,54 @@ public final class JuiceClientConfig {
 
 	public int playerArgb() {
 		return this.playerArgb;
+	}
+
+	public int mobTracerArgb() {
+		return this.mobTracerArgb;
+	}
+
+	public boolean isMobTraced(EntityType<?> type) {
+		return this.mobTracerTypes().contains(type);
+	}
+
+	public boolean hasMobTracers() {
+		return !this.mobTracerIds.isEmpty();
+	}
+
+	public void setMobTraced(EntityType<?> type, boolean traced) {
+		String id = BuiltInRegistries.ENTITY_TYPE.getKey(type).toString();
+
+		if (traced) {
+			this.mobTracerIds.add(id);
+		} else {
+			this.mobTracerIds.remove(id);
+		}
+
+		this.mobTracerTypes = null;
+	}
+
+	public void clearMobTracers() {
+		this.mobTracerIds.clear();
+		this.mobTracerTypes = null;
+	}
+
+	// Resolved on first use because other mods may not have registered their mobs during our init.
+	private Set<EntityType<?>> mobTracerTypes() {
+		if (this.mobTracerTypes == null) {
+			Set<EntityType<?>> types = new ReferenceOpenHashSet<>();
+
+			for (String name : this.mobTracerIds) {
+				Identifier id = Identifier.tryParse(name);
+
+				if (id != null && BuiltInRegistries.ENTITY_TYPE.containsKey(id)) {
+					types.add(BuiltInRegistries.ENTITY_TYPE.getValue(id));
+				}
+			}
+
+			this.mobTracerTypes = types;
+		}
+
+		return this.mobTracerTypes;
 	}
 
 	public int hostileMobArgb() {

@@ -99,6 +99,7 @@ public final class JuiceClientRenderer {
 	private static final int MAX_LABEL_SHIFT = 40;
 	/** In GUI pixels: labels of the same rule closer than this join into one. */
 	private static final int LABEL_JOIN_GAP = 4;
+	private static final int MAX_MOB_TRACERS = 64;
 	/** Items lie in piles, so their labels stack up a little, but not so far as to lose track of which is which. */
 	private static final int MAX_ITEM_LABEL_SHIFT = 15;
 
@@ -110,6 +111,8 @@ public final class JuiceClientRenderer {
 	private List<ChunkHighlight> labelled = List.of();
 	private List<BlockMark> blockMarks = List.of();
 	private List<AABB> players = List.of();
+	/** The centres of the mobs traced, nearest first. */
+	private List<Vec3> tracedMobs = List.of();
 	private List<DroppedItems.ItemMark> items = List.of();
 	/** The dropped items shown, outlined by the game along their shape as if glowing. */
 	private IntOpenHashSet outlinedItems = new IntOpenHashSet();
@@ -136,6 +139,7 @@ public final class JuiceClientRenderer {
 			this.labelled = List.of();
 			this.blockMarks = List.of();
 			this.players = List.of();
+			this.tracedMobs = List.of();
 			this.items = List.of();
 			this.outlinedItems = new IntOpenHashSet();
 			this.entityMarks = new Long2ObjectOpenHashMap<>();
@@ -153,6 +157,7 @@ public final class JuiceClientRenderer {
 		float partialTick = client.getDeltaTracker().getGameTimeDeltaPartialTick(false);
 		this.trajectory = this.config.trajectories && client.player != null && !client.player.isSpectator() ? Trajectory.predict(client.player, partialTick) : null;
 		this.players = this.config.showPlayers && this.config.showPlayerTracers ? otherPlayers(client.level, client.player, partialTick) : List.of();
+		this.tracedMobs = this.config.mobTracers && this.config.hasMobTracers() ? tracedMobs(client.level, this.config, camera, partialTick) : List.of();
 		this.items = this.config.showItems ? JuiceClient.DROPPED_ITEMS.marks(client.level, this.config.itemMode, camera, partialTick, MAX_ITEM_HIGHLIGHTS) : List.of();
 		IntOpenHashSet outlinedItems = new IntOpenHashSet();
 
@@ -189,7 +194,7 @@ public final class JuiceClientRenderer {
 		boolean esp = this.config.espEnabled;
 		boolean showBases = esp && !this.highlights.isEmpty() && (this.config.showChunkHighlights || this.config.showTracers || this.config.showBlockHighlights);
 
-		if (!showBases && this.players.isEmpty() && this.trajectory == null) {
+		if (!showBases && this.players.isEmpty() && this.tracedMobs.isEmpty() && this.trajectory == null) {
 			return;
 		}
 
@@ -236,6 +241,14 @@ public final class JuiceClientRenderer {
 			lines.line(
 					lines.forward.x * TRACER_START_DISTANCE, lines.forward.y * TRACER_START_DISTANCE, lines.forward.z * TRACER_START_DISTANCE,
 					(float) (center.x - cameraState.pos.x), (float) (center.y - cameraState.pos.y), (float) (center.z - cameraState.pos.z)
+			);
+		}
+
+		for (Vec3 mob : this.tracedMobs) {
+			lines.color = this.config.mobTracerArgb() | 0xFF000000;
+			lines.line(
+					lines.forward.x * TRACER_START_DISTANCE, lines.forward.y * TRACER_START_DISTANCE, lines.forward.z * TRACER_START_DISTANCE,
+					(float) (mob.x - cameraState.pos.x), (float) (mob.y - cameraState.pos.y), (float) (mob.z - cameraState.pos.z)
 			);
 		}
 
@@ -495,6 +508,28 @@ public final class JuiceClientRenderer {
 	}
 
 	/** The boxes of every other player where they appear this frame. */
+	/** How many mobs have a tracer, for tests. */
+	public int tracedMobCount() {
+		return this.tracedMobs.size();
+	}
+
+	/**
+	 * Where the living mobs of the types chosen for tracers are, as they're drawn this frame, nearest first and no more
+	 * than {@link #MAX_MOB_TRACERS}, so a mob farm doesn't fill the screen with lines.
+	 */
+	public static List<Vec3> tracedMobs(ClientLevel level, JuiceClientConfig config, Vec3 camera, float partialTick) {
+		List<Vec3> mobs = new ArrayList<>();
+
+		for (Entity entity : level.entitiesForRendering()) {
+			if (entity.isAlive() && !(entity instanceof Player) && config.isMobTraced(entity.getType())) {
+				mobs.add(entity.getBoundingBox().move(entity.getPosition(partialTick).subtract(entity.position())).getCenter());
+			}
+		}
+
+		mobs.sort(Comparator.comparingDouble(camera::distanceToSqr));
+		return mobs.size() > MAX_MOB_TRACERS ? List.copyOf(mobs.subList(0, MAX_MOB_TRACERS)) : mobs;
+	}
+
 	public static List<AABB> otherPlayers(ClientLevel level, @Nullable Entity self, float partialTick) {
 		List<AABB> players = new ArrayList<>();
 

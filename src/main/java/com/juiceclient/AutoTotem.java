@@ -7,7 +7,10 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.protocol.game.ServerboundPlayerActionPacket;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.ContainerInput;
@@ -54,6 +57,13 @@ public final class AutoTotem {
 	/** The wait before trying again to put back a shield the server took out. */
 	public static final int BACK_RETRY_TICKS = 20;
 
+	/** The hotbar slot picked for the offhand key way, swapped next tick, or -1; and the slot to go back to after. */
+	private static int handSwapSlot = -1;
+	private static int handSwapReturn;
+	/** Between moving spare totems into the hotbar, should the server undo one. */
+	private static final int STOCK_COOLDOWN_TICKS = 20;
+	private static int lastStock = Integer.MIN_VALUE / 2;
+
 	private AutoTotem() {
 	}
 
@@ -78,11 +88,18 @@ public final class AutoTotem {
 		if (player == null || client.gameMode == null || player.isSpectator() || player.isCreative() || !player.isAlive()) {
 			missingSince = -1;
 			lostTotem = false;
+			handSwapSlot = -1;
 			return;
 		}
 
 		if (client.options.keySwapOffhand.isDown() || client.gui.screen() instanceof AbstractContainerScreen<?>) {
 			lastPlayerSwap = ticks;
+		}
+
+		// The hotbar slot with the totem was picked last tick and the server told of it as the tick began: now swap.
+		if (handSwapSlot >= 0) {
+			finishHandSwap(client, player);
+			return;
 		}
 
 		// Putting the shield back can be undone just the same: the totem turns up in the offhand again. Then it's tried again.
@@ -137,6 +154,7 @@ public final class AutoTotem {
 		if (!lowHealth && !undone && isShield(player.getOffhandItem())) {
 			missingSince = -1;
 			lostTotem = false;
+			stockHotbar(client, player, config);
 			return;
 		}
 
@@ -164,8 +182,16 @@ public final class AutoTotem {
 		}
 
 		ItemStack replaced = player.getOffhandItem().copy();
-		client.gameMode.handleContainerInput(player.inventoryMenu.containerId, menuSlot(slot), OFFHAND_BUTTON, ContainerInput.SWAP, player);
-		InventoryClicks.finish(client, player);
+		int hotbarTotem = findHotbar(player.getInventory());
+
+		// While moving or falling, many anticheats turn down inventory clicks, so a totem in the hotbar goes in as the
+		// offhand key does it instead. Standing still, the inventory way is used, as it always was.
+		if (hotbarTotem >= 0 && !player.isUsingItem() && (isMoving(player) || !player.onGround() || undone)) {
+			startHandSwap(client, player, hotbarTotem);
+		} else {
+			client.gameMode.handleContainerInput(player.inventoryMenu.containerId, menuSlot(slot), OFFHAND_BUTTON, ContainerInput.SWAP, player);
+			InventoryClicks.finish(client, player);
+		}
 
 		if (deadlyFall) {
 			JuiceClient.LOGGER.info("Auto Totem: a fall {} with {} health, swapped in a totem", AutoClutch.fallsIntoLava(player, client.level) ? "into lava"
@@ -236,6 +262,108 @@ public final class AutoTotem {
 		missingSince = -1;
 		lostTotem = false;
 		return true;
+	}
+
+	/**
+	 * Swaps the totem in the hotbar slot into the offhand as the offhand key does: a player action servers take while
+	 * moving, unlike an inventory click. The slot is picked now and the swap made next tick, after the server has been
+	 * told of the slot, then the slot in hand from before is picked again.
+	 */
+	private static void startHandSwap(Minecraft client, LocalPlayer player, int hotbarSlot) {
+		Inventory inventory = player.getInventory();
+
+		if (inventory.getSelectedSlot() == hotbarSlot) {
+			swapHands(client, player);
+			JuiceClient.LOGGER.info("Auto Totem: swapped in the totem in hand with the offhand key");
+			return;
+		}
+
+		handSwapSlot = hotbarSlot;
+		handSwapReturn = inventory.getSelectedSlot();
+		inventory.setSelectedSlot(hotbarSlot);
+	}
+
+	private static void finishHandSwap(Minecraft client, LocalPlayer player) {
+		Inventory inventory = player.getInventory();
+		int slot = handSwapSlot;
+		handSwapSlot = -1;
+
+		// Something else picked another slot, or the totem went: given up, and tried again next tick as needed.
+		if (inventory.getSelectedSlot() != slot || !inventory.getItem(slot).is(Items.TOTEM_OF_UNDYING)) {
+			JuiceClient.LOGGER.info("Auto Totem: the hotbar totem was no longer in hand to swap");
+
+			if (inventory.getSelectedSlot() == slot) {
+				inventory.setSelectedSlot(handSwapReturn);
+			}
+
+			return;
+		}
+
+		swapHands(client, player);
+		inventory.setSelectedSlot(handSwapReturn);
+		JuiceClient.LOGGER.info("Auto Totem: swapped in the totem from hotbar slot {} with the offhand key", slot + 1);
+	}
+
+	/** As the offhand key: the server swaps the hands, and the client shows it straight away, as the server will. */
+	private static void swapHands(Minecraft client, LocalPlayer player) {
+		if (client.getConnection() == null) {
+			return;
+		}
+
+		client.getConnection().send(new ServerboundPlayerActionPacket(ServerboundPlayerActionPacket.Action.SWAP_ITEM_WITH_OFFHAND, BlockPos.ZERO, Direction.DOWN));
+		ItemStack offhand = player.getOffhandItem();
+		player.setItemInHand(InteractionHand.OFF_HAND, player.getMainHandItem());
+		player.setItemInHand(InteractionHand.MAIN_HAND, offhand);
+	}
+
+	/**
+	 * Keeps a totem in the hotbar for the offhand key way while a shield is in the offhand, once the player stands still:
+	 * with none there, one is moved down from the inventory into an empty slot, or in place of the least useful thing
+	 * there, as Auto Gap does. With a totem in the offhand already, the hotbar is left alone.
+	 */
+	private static void stockHotbar(Minecraft client, LocalPlayer player, JuiceClientConfig config) {
+		if (!config.autoTotemHotbar || ticks - lastStock < STOCK_COOLDOWN_TICKS || !AutoEat.canMoveItems(client, player)) {
+			return;
+		}
+
+		Inventory inventory = player.getInventory();
+
+		if (findHotbar(inventory) >= 0) {
+			return;
+		}
+
+		int from = find(inventory);
+
+		if (from < Inventory.getSelectionSize()) {
+			return;
+		}
+
+		int to = AutoEat.freeHotbarSlot(inventory, config, inventory.getItem(from));
+
+		if (to < 0) {
+			return;
+		}
+
+		lastStock = ticks;
+		client.gameMode.handleContainerInput(player.inventoryMenu.containerId, from, to, ContainerInput.SWAP, player);
+		InventoryClicks.finish(client, player);
+		JuiceClient.LOGGER.info("Auto Totem: moved a spare totem into hotbar slot {}", to + 1);
+		player.sendOverlayMessage(Component.translatable("message.juiceclient.autoTotem.stocked", to + 1).withStyle(ChatFormatting.GOLD));
+	}
+
+	/** The hotbar slot of a totem, the one in hand first, or -1. */
+	public static int findHotbar(Inventory inventory) {
+		if (inventory.getSelectedItem().is(Items.TOTEM_OF_UNDYING)) {
+			return inventory.getSelectedSlot();
+		}
+
+		for (int slot = 0; slot < Inventory.getSelectionSize(); slot++) {
+			if (inventory.getItem(slot).is(Items.TOTEM_OF_UNDYING)) {
+				return slot;
+			}
+		}
+
+		return -1;
 	}
 
 	/** Whether the player is walking or being pushed sideways, rather than standing still. */

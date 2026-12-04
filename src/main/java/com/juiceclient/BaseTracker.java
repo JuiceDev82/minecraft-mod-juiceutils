@@ -30,6 +30,10 @@ import net.minecraft.world.entity.animal.equine.TraderLlama;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.properties.BedPart;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.chunk.LevelChunkSection;
 import net.minecraft.world.level.chunk.status.ChunkStatus;
@@ -562,6 +566,7 @@ public final class BaseTracker {
 			int maxY = Integer.MIN_VALUE;
 			int blockCount = 0;
 			LongArrayList ownBlocks = new LongArrayList();
+			LongOpenHashSet countedPortals = new LongOpenHashSet();
 
 			for (Long2ObjectMap.Entry<BlockState> entry : this.blocks.long2ObjectEntrySet()) {
 				if (BaseTracker.this.config.matches(rule, entry.getValue())) {
@@ -569,7 +574,10 @@ public final class BaseTracker {
 					minY = Math.min(minY, y);
 					maxY = Math.max(maxY, y);
 					blockCount++;
-					counts.merge(entry.getValue().getBlock().getName().getString(), 1, Integer::sum);
+
+					if (this.countsAsNew(entry.getLongKey(), entry.getValue(), countedPortals)) {
+						counts.merge(entry.getValue().getBlock().getName().getString(), 1, Integer::sum);
+					}
 
 					// A block in several rules takes the color of the first, as it's listed under that one too.
 					if (this.sources.add(entry.getLongKey())) {
@@ -595,6 +603,47 @@ public final class BaseTracker {
 			List<Map.Entry<String, Integer>> items = new ArrayList<>(counts.entrySet());
 			items.sort(Map.Entry.<String, Integer>comparingByValue().reversed().thenComparing(Map.Entry.comparingByKey()));
 			return new RuleMatch(rule, minY, maxY, blockCount, items, ownBlocks.toLongArray());
+		}
+
+		/**
+		 * Whether a block adds one to its item's count in the label: a thing made of several blocks counts once. A bed
+		 * counts by its head, a door or tall plant by its lower half, and a nether or end portal by the first of its
+		 * touching blocks found in the chunk, the rest of them going into {@code countedPortals}.
+		 */
+		private boolean countsAsNew(long pos, BlockState state, LongOpenHashSet countedPortals) {
+			if (state.hasProperty(BlockStateProperties.BED_PART)) {
+				return state.getValue(BlockStateProperties.BED_PART) == BedPart.HEAD;
+			}
+
+			if (state.hasProperty(BlockStateProperties.DOUBLE_BLOCK_HALF)) {
+				return state.getValue(BlockStateProperties.DOUBLE_BLOCK_HALF) == DoubleBlockHalf.LOWER;
+			}
+
+			if (!state.is(Blocks.NETHER_PORTAL) && !state.is(Blocks.END_PORTAL)) {
+				return true;
+			}
+
+			if (!countedPortals.add(pos)) {
+				return false;
+			}
+
+			LongArrayList queue = new LongArrayList();
+			queue.add(pos);
+
+			while (!queue.isEmpty()) {
+				long next = queue.removeLong(queue.size() - 1);
+
+				for (net.minecraft.core.Direction direction : net.minecraft.core.Direction.values()) {
+					long neighbor = BlockPos.offset(next, direction);
+					BlockState neighborState = this.blocks.get(neighbor);
+
+					if (neighborState != null && neighborState.is(state.getBlock()) && countedPortals.add(neighbor)) {
+						queue.add(neighbor);
+					}
+				}
+			}
+
+			return true;
 		}
 	}
 

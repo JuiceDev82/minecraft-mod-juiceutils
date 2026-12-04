@@ -15,7 +15,6 @@ import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.MobCategory;
-import net.minecraft.world.item.SpawnEggItem;
 
 /**
  * Chooses which mobs get highlighted from everything in the registry, including modded mobs.
@@ -37,12 +36,17 @@ public class JuiceClientMobsScreen extends SearchListScreen<EntityType<?>> {
 		return mobs;
 	}
 
-	/** Most of the misc category isn't alive, such as items and arrows. The mobs in it are the ones with spawn eggs. */
+	/**
+	 * Most of the misc category isn't alive, such as items and arrows. The mobs in it are the ones with spawn eggs,
+	 * found by the egg's name, since asking an egg which mob it spawns only works once a world has loaded, and these
+	 * lists also open from the title screen.
+	 */
 	public static List<EntityType<?>> mobTypes() {
 		List<EntityType<?>> mobs = new ArrayList<>();
 
 		for (EntityType<?> type : BuiltInRegistries.ENTITY_TYPE) {
-			if (type.getCategory() != MobCategory.MISC || SpawnEggItem.byId(type).isPresent()) {
+			if (type.getCategory() != MobCategory.MISC
+					|| BuiltInRegistries.ITEM.containsKey(BuiltInRegistries.ENTITY_TYPE.getKey(type).withPath(path -> path + "_spawn_egg"))) {
 				mobs.add(type);
 			}
 		}

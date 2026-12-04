@@ -112,7 +112,7 @@ public final class AutoEat {
 			return false;
 		}
 
-		int to = resupplySlot(inventory, lastFoodSlot);
+		int to = resupplySlot(inventory, lastFoodSlot, inventory.getItem(from));
 
 		if (to < 0) {
 			return false;
@@ -161,7 +161,7 @@ public final class AutoEat {
 	 * Whether items can be moved around the inventory now. Not while walking or running: many anticheats take a click
 	 * in the inventory while moving as cheating and hold the player back, so it waits until they stand still.
 	 */
-	private static boolean canMoveItems(Minecraft client, LocalPlayer player) {
+	static boolean canMoveItems(Minecraft client, LocalPlayer player) {
 		return client.gui.screen() == null && player.inventoryMenu.getCarried().isEmpty() && !player.isUsingItem() && !AutoTotem.isMoving(player);
 	}
 
@@ -178,9 +178,13 @@ public final class AutoEat {
 		}
 
 		int from = pickStoredGap(inventory);
-		int to = freeHotbarSlot(inventory, JuiceClient.CONFIG);
+		if (from < 0) {
+			return false;
+		}
 
-		if (from < 0 || to < 0) {
+		int to = freeHotbarSlot(inventory, JuiceClient.CONFIG, inventory.getItem(from));
+
+		if (to < 0) {
 			return false;
 		}
 
@@ -201,10 +205,10 @@ public final class AutoEat {
 	/**
 	 * Where something brought down from the inventory goes in the hotbar, such as a golden apple: an empty slot, or
 	 * failing that the slot with the least useful thing, or -1 if everything there is worth keeping. Never the slot in
-	 * hand.
+	 * hand, nor a slot Hotbar Fill keeps for something else while it's empty.
 	 */
-	public static int freeHotbarSlot(Inventory inventory, JuiceClientConfig config) {
-		int empty = resupplySlot(inventory, -1);
+	public static int freeHotbarSlot(Inventory inventory, JuiceClientConfig config, ItemStack incoming) {
+		int empty = resupplySlot(inventory, -1, incoming);
 
 		if (empty >= 0) {
 			return empty;
@@ -214,6 +218,11 @@ public final class AutoEat {
 		int bestRank = Integer.MAX_VALUE;
 
 		for (int slot = 0; slot < Inventory.getSelectionSize(); slot++) {
+			if (inventory.getItem(slot).isEmpty()) {
+				// Only kept for something else, or it would have been taken above.
+				continue;
+			}
+
 			int rank = slot == inventory.getSelectedSlot() ? Integer.MAX_VALUE : usefulness(inventory.getItem(slot), config);
 
 			if (rank < bestRank) {
@@ -297,14 +306,17 @@ public final class AutoEat {
 		return best;
 	}
 
-	/** Where resupplied food goes: the slot last eaten from if it's empty, otherwise the first empty one, or -1. */
-	public static int resupplySlot(Inventory inventory, int preferred) {
-		if (preferred >= 0 && preferred < Inventory.getSelectionSize() && inventory.getItem(preferred).isEmpty()) {
+	/**
+	 * Where resupplied food goes: the slot last eaten from if it's empty, otherwise the first empty one, or -1. Slots
+	 * Hotbar Fill keeps for something other than {@code incoming} are passed over.
+	 */
+	public static int resupplySlot(Inventory inventory, int preferred, ItemStack incoming) {
+		if (preferred >= 0 && preferred < Inventory.getSelectionSize() && inventory.getItem(preferred).isEmpty() && !HotbarFill.keepsOut(preferred, incoming)) {
 			return preferred;
 		}
 
 		for (int slot = 0; slot < Inventory.getSelectionSize(); slot++) {
-			if (inventory.getItem(slot).isEmpty()) {
+			if (inventory.getItem(slot).isEmpty() && !HotbarFill.keepsOut(slot, incoming)) {
 				return slot;
 			}
 		}
@@ -348,7 +360,7 @@ public final class AutoEat {
 	private static boolean gapReady(LocalPlayer player, JuiceClientConfig config) {
 		Inventory inventory = player.getInventory();
 		return needsGap(player, config) && (pickGap(inventory) >= 0
-				|| (pickStoredGap(inventory) >= 0 && freeHotbarSlot(inventory, config) >= 0 && !AutoTotem.isMoving(player)));
+				|| (pickStoredGap(inventory) >= 0 && freeHotbarSlot(inventory, config, inventory.getItem(pickStoredGap(inventory))) >= 0 && !AutoTotem.isMoving(player)));
 	}
 
 	/** Whether Auto Gap is on and health is at or below its level, without Regeneration already healing. */
@@ -389,6 +401,10 @@ public final class AutoEat {
 	}
 
 	/** Hunger and saturation restored, or 0 if it isn't food or is avoided. */
+	static float foodScore(ItemStack stack) {
+		return score(stack);
+	}
+
 	private static float score(ItemStack stack) {
 		FoodProperties food = stack.get(DataComponents.FOOD);
 

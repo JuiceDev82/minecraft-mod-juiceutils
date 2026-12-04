@@ -3,6 +3,7 @@ package com.juiceclient;
 import java.util.List;
 import java.util.Set;
 import java.util.function.Predicate;
+import java.util.function.ToIntFunction;
 
 import net.fabricmc.fabric.api.tag.convention.v2.ConventionalBlockTags;
 
@@ -16,12 +17,15 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.tags.BlockTags;
+import net.minecraft.tags.FluidTags;
 import net.minecraft.tags.ItemTags;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.vehicle.boat.AbstractBoat;
 import net.minecraft.world.entity.vehicle.minecart.AbstractMinecart;
+import net.minecraft.world.item.BoatItem;
+import net.minecraft.world.item.BucketItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -35,6 +39,7 @@ import net.minecraft.world.level.block.EndPortalFrameBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.portal.PortalShape;
 import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.HitResult;
 
 /**
  * When the player starts mining a block, selects the best tool of the right kind in the hotbar: a pickaxe for stone
@@ -386,25 +391,74 @@ public final class SmartTool {
 			return false;
 		}
 
+		return bringToHand(client, player, config, stack -> activation.items().indexOf(stack.getItem()));
+	}
+
+	/**
+	 * Right Click Activate on water: right-clicking water, with nothing nearer in the way, switches to a boat, a plain
+	 * one before one with a chest, so the click places it. Called as the use key is pressed, before the game handles
+	 * it, since the crosshair looks through water and a click on it would otherwise not reach a block. Not while
+	 * sneaking, riding, or holding something that does its own thing with water, such as a bucket or lily pad.
+	 */
+	public static boolean useOnWater(Minecraft client, LocalPlayer player) {
+		JuiceClientConfig config = JuiceClient.CONFIG;
+
+		if (!config.enabled || !config.smartTool || !config.rightClickActivate || player.isSpectator() || player.isSecondaryUseActive()
+				|| player.isPassenger() || HeldUse.isActive() || client.hitResult == null || client.hitResult.getType() == HitResult.Type.ENTITY
+				|| usesWater(player.getMainHandItem()) || usesWater(player.getOffhandItem()) || !aimsAtWater(player)) {
+			return false;
+		}
+
+		return bringToHand(client, player, config, SmartTool::boatRank);
+	}
+
+	/** Whether the player looks at the top of water, within reach, before any block. */
+	public static boolean aimsAtWater(LocalPlayer player) {
+		if (!(player.pick(player.blockInteractionRange(), 1F, true) instanceof BlockHitResult hit) || hit.getType() != HitResult.Type.BLOCK) {
+			return false;
+		}
+
+		Level level = player.level();
+		BlockPos pos = hit.getBlockPos();
+		BlockState state = level.getBlockState(pos);
+		return level.getFluidState(pos).is(FluidTags.WATER) && state.getCollisionShape(level, pos).isEmpty();
+	}
+
+	/** Plain boats and rafts first, then boats with a chest, or -1 for anything else. */
+	private static int boatRank(ItemStack stack) {
+		return stack.is(ItemTags.CHEST_BOATS) ? 1 : stack.is(ItemTags.BOATS) || stack.getItem() instanceof BoatItem ? 0 : -1;
+	}
+
+	/** Items that do something of their own when used on water, left in hand. */
+	private static boolean usesWater(ItemStack stack) {
+		return boatRank(stack) >= 0 || stack.getItem() instanceof BucketItem || stack.is(Items.GLASS_BOTTLE) || stack.is(Items.LILY_PAD)
+				|| stack.is(Items.FROGSPAWN);
+	}
+
+	/**
+	 * Switches to the best item by {@code rank} (lowest first, -1 for none): from the hotbar, or else brought down from
+	 * the inventory while standing still. Already in hand, nothing changes. Returns whether the slot was changed.
+	 */
+	private static boolean bringToHand(Minecraft client, LocalPlayer player, JuiceClientConfig config, ToIntFunction<ItemStack> rank) {
 		Inventory inventory = player.getInventory();
 
-		if (activates(activation, inventory.getSelectedItem()) || activates(activation, player.getOffhandItem())) {
+		if (rank.applyAsInt(inventory.getSelectedItem()) >= 0 || rank.applyAsInt(player.getOffhandItem()) >= 0) {
 			// Already in hand: what was in hand before stays to go back to.
 			lastMined = ticks;
 			return false;
 		}
 
-		int slot = activator(activation, inventory, 0, Inventory.getSelectionSize());
+		int slot = best(rank, inventory, 0, Inventory.getSelectionSize());
 
 		if (slot < 0) {
-			int stored = activator(activation, inventory, Inventory.getSelectionSize(), Inventory.INVENTORY_SIZE);
+			int stored = best(rank, inventory, Inventory.getSelectionSize(), Inventory.INVENTORY_SIZE);
 
 			// Moving items while running gets the player held back by anticheats, so only standing still.
 			if (stored < 0 || client.gui.screen() != null || !player.inventoryMenu.getCarried().isEmpty() || AutoTotem.isMoving(player)) {
 				return false;
 			}
 
-			slot = AutoEat.freeHotbarSlot(inventory, config);
+			slot = AutoEat.freeHotbarSlot(inventory, config, inventory.getItem(stored));
 
 			if (slot < 0) {
 				return false;
@@ -432,18 +486,14 @@ public final class SmartTool {
 		return null;
 	}
 
-	private static boolean activates(Activation activation, ItemStack stack) {
-		return activation.items().contains(stack.getItem());
-	}
-
-	/** The slot between {@code from} and {@code to} with the best of the activation's items that won't break, or -1. */
-	private static int activator(Activation activation, Inventory inventory, int from, int to) {
+	/** The slot between {@code from} and {@code to} with the best ranked item that won't break, or -1. */
+	private static int best(ToIntFunction<ItemStack> ranking, Inventory inventory, int from, int to) {
 		int best = -1;
 		int bestRank = Integer.MAX_VALUE;
 
 		for (int slot = from; slot < to; slot++) {
 			ItemStack stack = inventory.getItem(slot);
-			int rank = activation.items().indexOf(stack.getItem());
+			int rank = stack.isEmpty() ? -1 : ranking.applyAsInt(stack);
 
 			if (rank >= 0 && rank < bestRank && !nearlyBroken(stack)) {
 				best = slot;

@@ -186,6 +186,8 @@ public class JuiceClient implements ClientModInitializer {
 			PLAYER_ALERTS.tick(client);
 			DROPPED_ITEMS.tick(client.level);
 			SmartTool.tick(client);
+			LavaGuard.tick(client);
+			HotbarFill.tick(client);
 			HeldUse.tick(client);
 			TakeAll.tick(client);
 			Sorter.tick(client);

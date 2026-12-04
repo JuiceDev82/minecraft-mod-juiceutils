@@ -21,6 +21,7 @@ import net.minecraft.world.phys.BlockHitResult;
 
 import com.juiceclient.AntiDrop;
 import com.juiceclient.AutoWeapon;
+import com.juiceclient.LavaGuard;
 import com.juiceclient.SmartTool;
 
 @Mixin(MultiPlayerGameMode.class)
@@ -29,12 +30,15 @@ public abstract class MultiPlayerGameModeMixin {
 	private void ensureHasSentCarriedItem() {
 	}
 
-	// Runs for every new block mined, including the next one when the attack key is held.
-	@Inject(method = "startDestroyBlock", at = @At("HEAD"))
+	// Runs for every new block mined, including the next one when the attack key is held. A block Lava Guard stops is
+	// never started, so nothing about it reaches the server, and the tool isn't switched for it.
+	@Inject(method = "startDestroyBlock", at = @At("HEAD"), cancellable = true)
 	private void juiceclient$smartTool(BlockPos pos, Direction direction, CallbackInfoReturnable<Boolean> cir) {
 		Minecraft client = Minecraft.getInstance();
 
-		if (client.player != null && client.level != null && SmartTool.startMining(client.player, client.level.getBlockState(pos), pos)) {
+		if (LavaGuard.blocks(client, pos, direction)) {
+			cir.setReturnValue(false);
+		} else if (client.player != null && client.level != null && SmartTool.startMining(client.player, client.level.getBlockState(pos), pos)) {
 			// The server must know about the new tool before it's told mining has started.
 			this.ensureHasSentCarriedItem();
 		}

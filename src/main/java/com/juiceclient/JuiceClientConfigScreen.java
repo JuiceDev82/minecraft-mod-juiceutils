@@ -328,6 +328,19 @@ public class JuiceClientConfigScreen extends OptionsSubScreen {
 				)
 		);
 		addColorField(this.list, this.font, "options.juiceclient.hostileMobColor", config.hostileMobColor, value -> config.hostileMobColor = value);
+		this.list.addSmall(
+				OptionInstance.createBoolean(
+						"options.juiceclient.mobTracers",
+						OptionInstance.cachedConstantTooltip(Component.translatable("options.juiceclient.mobTracers.tooltip")),
+						config.mobTracers,
+						value -> config.mobTracers = value
+				).createButton(this.minecraft.options),
+				Button.builder(
+						Component.translatable("options.juiceclient.mobTracerMobs"),
+						button -> this.minecraft.gui.setScreen(new MobTracerScreen(this))
+				).build()
+		);
+		addColorField(this.list, this.font, "options.juiceclient.mobTracerColor", config.mobTracerColor, value -> config.mobTracerColor = value);
 
 		this.addSection("options.juiceclient.section.items");
 		this.list.addSmall(
@@ -395,6 +408,35 @@ public class JuiceClientConfigScreen extends OptionsSubScreen {
 		this.list.addBig(OptionInstance.createBoolean("options.juiceclient.rightClickActivate",
 				OptionInstance.cachedConstantTooltip(Component.translatable("options.juiceclient.rightClickActivate.tooltip")), config.rightClickActivate,
 				value -> config.rightClickActivate = value));
+		this.list.addBig(OptionInstance.createBoolean("options.juiceclient.lavaGuard",
+				OptionInstance.cachedConstantTooltip(Component.translatable("options.juiceclient.lavaGuard.tooltip")), config.lavaGuard,
+				value -> config.lavaGuard = value));
+		this.list.addBig(OptionInstance.createBoolean("options.juiceclient.fallGuard",
+				OptionInstance.cachedConstantTooltip(Component.translatable("options.juiceclient.fallGuard.tooltip")), config.fallGuard,
+				value -> config.fallGuard = value));
+		this.addSubsection("options.juiceclient.subsection.hotbar");
+		this.list.addSmall(
+				OptionInstance.createBoolean(
+						"options.juiceclient.hotbarFill",
+						OptionInstance.cachedConstantTooltip(Component.translatable("options.juiceclient.hotbarFill.tooltip")),
+						config.hotbarFill,
+						value -> config.hotbarFill = value
+				).createButton(this.minecraft.options),
+				new OptionInstance<>(
+						"options.juiceclient.hotbarFillDelay",
+						OptionInstance.noTooltip(),
+						(caption, value) -> Options.genericValueLabel(caption, value == 0
+								? Component.translatable("options.juiceclient.takeAllDelay.instant")
+								: Component.translatable("options.juiceclient.seconds", String.format(java.util.Locale.ROOT, "%.2f", value / 20.0))),
+						new OptionInstance.IntRange(0, JuiceClientConfig.MAX_HOTBAR_FILL_DELAY, true),
+						config.hotbarFillDelay,
+						value -> config.hotbarFillDelay = value
+				).createButton(this.minecraft.options)
+		);
+		this.list.addBig(Button.builder(
+				Component.translatable("options.juiceclient.hotbarSlots"),
+				button -> this.minecraft.gui.setScreen(new HotbarFillScreen(this))
+		).build());
 		this.addSubsection("options.juiceclient.subsection.food");
 		this.list.addSmall(
 				OptionInstance.createBoolean("options.juiceclient.autoEat", config.autoEat, value -> config.autoEat = value),
@@ -494,6 +536,9 @@ public class JuiceClientConfigScreen extends OptionsSubScreen {
 		this.list.addBig(OptionInstance.createBoolean("options.juiceclient.autoTotemFalls",
 				OptionInstance.cachedConstantTooltip(Component.translatable("options.juiceclient.autoTotemFalls.tooltip")), config.autoTotemFalls,
 				value -> config.autoTotemFalls = value));
+		this.list.addBig(OptionInstance.createBoolean("options.juiceclient.autoTotemHotbar",
+				OptionInstance.cachedConstantTooltip(Component.translatable("options.juiceclient.autoTotemHotbar.tooltip")), config.autoTotemHotbar,
+				value -> config.autoTotemHotbar = value));
 		// The Quick Use key itself is set in Controls, with the others.
 		this.list.addSmall(
 				OptionInstance.createBoolean(
