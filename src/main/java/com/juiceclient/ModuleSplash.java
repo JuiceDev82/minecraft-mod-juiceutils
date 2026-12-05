@@ -109,6 +109,8 @@ public final class ModuleSplash {
 		addIf(mobs, config.mobTracers && config.hasMobTracers(), Component.translatable("options.juiceclient.mobTracers"));
 		addIf(mobs, config.showPlayers, Component.translatable(config.showPlayerTracers ? "options.juiceclient.splash.playersAndTracers" : "options.juiceclient.showPlayers"));
 		addIf(mobs, config.playerAlerts, Component.translatable("options.juiceclient.playerAlerts"));
+		addIf(mobs, config.logoutSpots, Component.translatable("options.juiceclient.logoutSpots"));
+		addIf(mobs, config.enemyInfo && (config.enemyInfoPlayers || config.enemyInfoMobs), Component.translatable("options.juiceclient.enemyInfo"));
 		addGroup(groups, "mobs", mobs, ChatFormatting.GREEN);
 
 		List<Component> items = new ArrayList<>();
@@ -123,6 +125,9 @@ public final class ModuleSplash {
 		addIf(view, config.stackBossBars, Component.translatable("options.juiceclient.stackBossBars"));
 		addIf(view, config.armorStatus, Component.translatable("options.juiceclient.armorStatus"));
 		addIf(view, config.fullBright, Component.translatable("options.juiceclient.fullBright"));
+		addIf(view, config.chatFilter && !ChatFilter.words(config.chatFilterWords).isEmpty(), Component.translatable("options.juiceclient.chatFilter"));
+		addIf(view, config.chatStack, Component.translatable("options.juiceclient.chatStack"));
+		addIf(view, config.soundMute && config.mutedSoundCount() > 0, Component.translatable("options.juiceclient.splash.soundMute", config.mutedSoundCount()));
 		addGroup(groups, "view", view, ChatFormatting.GREEN);
 
 		List<Component> tools = new ArrayList<>();
@@ -140,6 +145,7 @@ public final class ModuleSplash {
 		addIf(tools, config.sortButtons, Component.translatable("options.juiceclient.sort.button"));
 		addIf(tools, config.trajectories, Component.translatable("options.juiceclient.trajectories"));
 		addIf(tools, config.autoClutch, Component.translatable("options.juiceclient.autoClutch"));
+		addIf(tools, config.elytraSwap, Component.translatable("options.juiceclient.elytraSwap"));
 		addGroup(groups, "tools", tools, ChatFormatting.GREEN);
 
 		return groups;

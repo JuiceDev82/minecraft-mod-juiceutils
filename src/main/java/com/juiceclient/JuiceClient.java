@@ -36,6 +36,7 @@ public class JuiceClient implements ClientModInitializer {
 	public static final PlayerAlerts PLAYER_ALERTS = new PlayerAlerts();
 	public static final DroppedItems DROPPED_ITEMS = new DroppedItems();
 	public static final NameTags NAME_TAGS = new NameTags();
+	public static final LogoutSpots LOGOUT_SPOTS = new LogoutSpots();
 
 	public static void rescanLoadedChunks() {
 		Minecraft client = Minecraft.getInstance();
@@ -61,6 +62,9 @@ public class JuiceClient implements ClientModInitializer {
 	 * one of its bindings, and X, X-Ray's default, is also vanilla's Load Hotbar Activator. So a keyboard key is also
 	 * read directly, while no screen is open so that typing doesn't count.
 	 */
+	/** Whether the advancements screen was open at the end of the last tick, to tell when it has just opened. */
+	private static boolean advancementsWasOpen;
+
 	private static boolean sharedKeyPressed(Minecraft client, KeyMapping mapping) {
 		boolean clicked = false;
 
@@ -79,6 +83,7 @@ public class JuiceClient implements ClientModInitializer {
 	@Override
 	public void onInitializeClient() {
 		SettingsTransfer.migrateOldName();
+		KeyBackup.restoreIfDropped();
 		ClientChunkEvents.CHUNK_LOAD.register(TRACKER::chunkLoaded);
 		ClientChunkEvents.CHUNK_UNLOAD.register(TRACKER::chunkUnloaded);
 		ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> TRACKER.clear());
@@ -98,14 +103,14 @@ public class JuiceClient implements ClientModInitializer {
 		KeyMapping toggleKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(
 				"key.juiceclient.toggle",
 				InputConstants.Type.KEYSYM,
-				GLFW.GLFW_KEY_L,
+				GLFW.GLFW_KEY_EQUAL,
 				category
 		));
 
 		KeyMapping freeLookKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(
 				"key.juiceclient.freeLook",
 				InputConstants.Type.KEYSYM,
-				GLFW.GLFW_KEY_J,
+				GLFW.GLFW_KEY_R,
 				category
 		));
 
@@ -123,18 +128,33 @@ public class JuiceClient implements ClientModInitializer {
 				category
 		));
 
-		// Unbound at first, for the player to choose.
+		// L is also the game's Advancements key; the two share it.
 		KeyMapping settingsKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(
 				"key.juiceclient.openSettings",
 				InputConstants.Type.KEYSYM,
-				InputConstants.UNKNOWN.getValue(),
+				GLFW.GLFW_KEY_L,
 				category
 		));
 
-		KeyMapping quickUseKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(
+		KeyMapping quickUseKey = QuickUse.key = KeyMappingHelper.registerKeyMapping(new KeyMapping(
 				"key.juiceclient.quickUse",
 				InputConstants.Type.MOUSE,
-				GLFW.GLFW_MOUSE_BUTTON_4,
+				GLFW.GLFW_MOUSE_BUTTON_MIDDLE,
+				category
+		));
+
+		// C is also the game's Save Hotbar Activator, which only does anything in creative.
+		Zoom.key = KeyMappingHelper.registerKeyMapping(new KeyMapping(
+				"key.juiceclient.zoom",
+				InputConstants.Type.KEYSYM,
+				GLFW.GLFW_KEY_Z,
+				category
+		));
+
+		KeyMapping elytraSwapKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(
+				"key.juiceclient.elytraSwap",
+				InputConstants.Type.KEYSYM,
+				GLFW.GLFW_KEY_B,
 				category
 		));
 
@@ -199,6 +219,8 @@ public class JuiceClient implements ClientModInitializer {
 			AutoWeapon.tick(client);
 			AutoClutch.tick(client);
 			NAME_TAGS.tick(client);
+			LOGOUT_SPOTS.tick(client);
+			Zoom.tick(client);
 
 			while (fullBrightKey.consumeClick()) {
 				CONFIG.fullBright = !CONFIG.fullBright;
@@ -216,8 +238,21 @@ public class JuiceClient implements ClientModInitializer {
 				}
 			}
 
+			// Sharing a key with Advancements, as L does by default, the game passes the press to Advancements alone.
+			// The settings come first: the advancements screen it just opened is swapped for them.
+			if (client.gui.screen() instanceof net.minecraft.client.gui.screens.advancements.AdvancementsScreen && !advancementsWasOpen
+					&& !settingsKey.isUnbound() && KeyMappingHelper.getBoundKeyOf(settingsKey).equals(KeyMappingHelper.getBoundKeyOf(client.options.keyAdvancements))) {
+				client.gui.setScreen(new JuiceClientConfigScreen(null));
+			}
+
+			advancementsWasOpen = client.gui.screen() instanceof net.minecraft.client.gui.screens.advancements.AdvancementsScreen;
+
 			while (quickUseKey.consumeClick()) {
 				QuickUse.press(client);
+			}
+
+			while (elytraSwapKey.consumeClick()) {
+				ElytraSwap.press(client);
 			}
 
 			while (toggleKey.consumeClick()) {

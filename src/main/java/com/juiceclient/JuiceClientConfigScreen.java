@@ -44,8 +44,8 @@ public class JuiceClientConfigScreen extends OptionsSubScreen {
 	private static final Component SEARCH_HINT = Component.translatable("options.juiceclient.searchSettings").withStyle(EditBox.SEARCH_HINT_STYLE);
 	private static final int SEARCH_BOX_HEIGHT = 15;
 	/** The sections, in order, for the index of buttons that jump to them. */
-	private static final List<String> SECTIONS = List.of("bases", "tracers", "labels", "mobs", "items", "players", "xray", "nameTags", "tools",
-			"appearance", "freeLook").stream().map(id -> "options.juiceclient.section." + id).toList();
+	private static final List<String> SECTIONS = List.of("bases", "tracers", "labels", "mobs", "items", "players", "enemyInfo", "xray", "nameTags", "tools",
+			"appearance", "freeLook", "zoom", "chat", "sounds", "keys").stream().map(id -> "options.juiceclient.section." + id).toList();
 	private static final int INDEX_BUTTON_HEIGHT = 14;
 	private static final int INDEX_BUTTON_PADDING = 10;
 	private static final int INDEX_SPACING = 2;
@@ -53,6 +53,10 @@ public class JuiceClientConfigScreen extends OptionsSubScreen {
 	private final java.util.Map<String, ContainerObjectSelectionList.Entry<?>> sectionByKey = new java.util.HashMap<>();
 
 	private EditBox search;
+	/** The key waiting for a key or mouse button to be pressed for it, or null. */
+	private @Nullable KeyMapping bindingKey;
+	/** Each of the mod's keys, with the button that shows and changes it and the one that resets it. */
+	private final java.util.Map<KeyMapping, Button[]> keyButtons = new java.util.LinkedHashMap<>();
 	/** Kept across resizes, which build the screen again. */
 	private String filter = "";
 	/** Every row as built, in order, for searching through. */
@@ -74,6 +78,17 @@ public class JuiceClientConfigScreen extends OptionsSubScreen {
 		this.search.setValue(this.filter);
 		int indexRows = this.addIndex(header);
 		this.layout.setHeaderHeight(12 + 9 + SEARCH_BOX_HEIGHT + indexRows * (INDEX_BUTTON_HEIGHT + 4));
+	}
+
+	/** Typing goes straight into the search, without clicking it first. */
+	@Override
+	protected void setInitialFocus() {
+		this.setInitialFocus(this.search);
+	}
+
+	/** The search as typed, for tests. */
+	public String searchText() {
+		return this.search.getValue();
 	}
 
 	/** A button per section that jumps to it, in as many rows as the screen's width needs. Returns how many rows. */
@@ -131,6 +146,7 @@ public class JuiceClientConfigScreen extends OptionsSubScreen {
 	@Override
 	protected void addContents() {
 		this.allEntries.clear();
+		this.keyButtons.clear();
 		this.sectionHeaders.clear();
 		this.subsectionHeaders.clear();
 		this.sectionByKey.clear();
@@ -357,8 +373,34 @@ public class JuiceClientConfigScreen extends OptionsSubScreen {
 				OptionInstance.createBoolean("options.juiceclient.showPlayers", config.showPlayers, value -> config.showPlayers = value),
 				OptionInstance.createBoolean("options.juiceclient.showPlayerTracers", config.showPlayerTracers, value -> config.showPlayerTracers = value)
 		);
-		this.list.addBig(OptionInstance.createBoolean("options.juiceclient.playerAlerts", config.playerAlerts, value -> config.playerAlerts = value));
+		this.list.addSmall(
+				OptionInstance.createBoolean("options.juiceclient.playerAlerts", config.playerAlerts, value -> config.playerAlerts = value),
+				OptionInstance.createBoolean("options.juiceclient.logoutSpots",
+						OptionInstance.cachedConstantTooltip(Component.translatable("options.juiceclient.logoutSpots.tooltip")), config.logoutSpots,
+						value -> config.logoutSpots = value)
+		);
 		addColorField(this.list, this.font, "options.juiceclient.playerColor", config.playerColor, value -> config.playerColor = value);
+
+		this.addSection("options.juiceclient.section.enemyInfo");
+		this.list.addSmall(
+				OptionInstance.createBoolean("options.juiceclient.enemyInfo",
+						OptionInstance.cachedConstantTooltip(Component.translatable("options.juiceclient.enemyInfo.tooltip")), config.enemyInfo,
+						value -> config.enemyInfo = value),
+				new OptionInstance<>(
+						"options.juiceclient.enemyInfoRange",
+						OptionInstance.noTooltip(),
+						(caption, value) -> Options.genericValueLabel(caption, Component.translatable("options.juiceclient.blocks", value)),
+						new OptionInstance.IntRange(JuiceClientConfig.MIN_ENEMY_INFO_RANGE, JuiceClientConfig.MAX_ENEMY_INFO_RANGE, true),
+						Mth.clamp(config.enemyInfoRange, JuiceClientConfig.MIN_ENEMY_INFO_RANGE, JuiceClientConfig.MAX_ENEMY_INFO_RANGE),
+						value -> config.enemyInfoRange = value
+				)
+		);
+		this.list.addSmall(
+				OptionInstance.createBoolean("options.juiceclient.enemyInfoPlayers", config.enemyInfoPlayers, value -> config.enemyInfoPlayers = value),
+				OptionInstance.createBoolean("options.juiceclient.enemyInfoMobs",
+						OptionInstance.cachedConstantTooltip(Component.translatable("options.juiceclient.enemyInfoMobs.tooltip")), config.enemyInfoMobs,
+						value -> config.enemyInfoMobs = value)
+		);
 
 		this.addSection("options.juiceclient.section.xray");
 		this.list.addSmall(
@@ -635,6 +677,10 @@ public class JuiceClientConfigScreen extends OptionsSubScreen {
 				OptionInstance.cachedConstantTooltip(Component.translatable("options.juiceclient.trajectories.tooltip")), config.trajectories,
 				value -> config.trajectories = value));
 		addColorField(this.list, this.font, "options.juiceclient.trajectoryColor", config.trajectoryColor, value -> config.trajectoryColor = value);
+		this.addSubsection("options.juiceclient.subsection.movement");
+		this.list.addBig(OptionInstance.createBoolean("options.juiceclient.elytraSwap",
+				OptionInstance.cachedConstantTooltip(Component.translatable("options.juiceclient.elytraSwap.tooltip")), config.elytraSwap,
+				value -> config.elytraSwap = value));
 		this.addSubsection("options.juiceclient.subsection.automation");
 		this.list.addSmall(
 				OptionInstance.createBoolean(
@@ -681,6 +727,156 @@ public class JuiceClientConfigScreen extends OptionsSubScreen {
 				Mth.clamp(Math.round(config.freeLookSpeed), MIN_FREE_LOOK_SPEED, MAX_FREE_LOOK_SPEED),
 				value -> config.freeLookSpeed = value
 		));
+
+		this.addSection("options.juiceclient.section.zoom");
+		this.list.addBig(new OptionInstance<>(
+				"options.juiceclient.zoomLevel",
+				OptionInstance.cachedConstantTooltip(Component.translatable("options.juiceclient.zoomLevel.tooltip")),
+				(caption, value) -> Options.genericValueLabel(caption, Component.translatable("options.juiceclient.zoomLevel.value", value)),
+				new OptionInstance.IntRange(JuiceClientConfig.MIN_ZOOM_LEVEL, JuiceClientConfig.MAX_ZOOM_LEVEL, true),
+				Mth.clamp(config.zoomLevel, JuiceClientConfig.MIN_ZOOM_LEVEL, JuiceClientConfig.MAX_ZOOM_LEVEL),
+				value -> config.zoomLevel = value
+		));
+		this.list.addSmall(
+				OptionInstance.createBoolean("options.juiceclient.zoomScroll",
+						OptionInstance.cachedConstantTooltip(Component.translatable("options.juiceclient.zoomScroll.tooltip")), config.zoomScroll,
+						value -> config.zoomScroll = value),
+				OptionInstance.createBoolean("options.juiceclient.zoomSmooth", config.zoomSmooth, value -> config.zoomSmooth = value)
+		);
+
+		this.addSection("options.juiceclient.section.chat");
+		this.list.addBig(OptionInstance.createBoolean("options.juiceclient.chatFilter",
+				OptionInstance.cachedConstantTooltip(Component.translatable("options.juiceclient.chatFilter.tooltip")), config.chatFilter,
+				value -> config.chatFilter = value));
+		Component wordsLabel = Component.translatable("options.juiceclient.chatFilterWords");
+		EditBox words = new EditBox(this.font, 310, 20, wordsLabel);
+		words.setMaxLength(2000);
+		words.setValue(config.chatFilterWords);
+		words.setHint(Component.translatable("options.juiceclient.chatFilterWords.hint").withStyle(EditBox.SEARCH_HINT_STYLE));
+		words.setResponder(value -> config.chatFilterWords = value);
+		this.list.addHeader(wordsLabel);
+		this.list.addBig(words);
+		this.list.addSmall(
+				OptionInstance.createBoolean("options.juiceclient.chatStack",
+						OptionInstance.cachedConstantTooltip(Component.translatable("options.juiceclient.chatStack.tooltip")), config.chatStack,
+						value -> config.chatStack = value),
+				OptionInstance.createBoolean("options.juiceclient.chatTimestamps", config.chatTimestamps, value -> config.chatTimestamps = value)
+		);
+
+		this.addSection("options.juiceclient.section.sounds");
+		this.list.addSmall(
+				OptionInstance.createBoolean("options.juiceclient.soundMute",
+						OptionInstance.cachedConstantTooltip(Component.translatable("options.juiceclient.soundMute.tooltip")), config.soundMute,
+						value -> config.soundMute = value).createButton(this.minecraft.options),
+				Button.builder(
+						Component.translatable("options.juiceclient.mutedSounds"),
+						button -> this.minecraft.gui.setScreen(new SoundMuteScreen(this))
+				).tooltip(Tooltip.create(Component.translatable("options.juiceclient.mutedSounds.tooltip"))).build()
+		);
+
+		this.addSection("options.juiceclient.section.keys");
+
+		for (KeyMapping mapping : modKeys(this.minecraft.options)) {
+			Button change = Button.builder(Component.empty(), button -> {
+				this.bindingKey = mapping;
+				this.updateKeyButtons();
+			}).width(200).build();
+			Button reset = Button.builder(Component.empty(), button -> {
+				mapping.setKey(mapping.getDefaultKey());
+				this.keysChanged();
+			}).width(100).build();
+			this.keyButtons.put(mapping, new Button[] {change, reset});
+			this.list.addSmall(change, reset);
+		}
+
+		this.updateKeyButtons();
+	}
+
+	/** Every key this mod adds, in the order they're registered. */
+	public static List<KeyMapping> modKeys(Options options) {
+		return java.util.Arrays.stream(options.keyMappings).filter(mapping -> mapping.getName().startsWith("key.juiceclient.")).toList();
+	}
+
+	/** A key's name without the "Juice Client: " every one of them starts with. */
+	public static String keyName(KeyMapping mapping) {
+		String name = Component.translatable(mapping.getName()).getString();
+		return name.startsWith("Juice Client: ") ? name.substring("Juice Client: ".length()) : name;
+	}
+
+	/**
+	 * Shows each key: waiting for a press, or what it's bound to, in gold when the game or another key uses it too, with
+	 * a tooltip naming them. Sharing is allowed, as the defaults do with Advancements and Pick Block.
+	 */
+	private void updateKeyButtons() {
+		this.keyButtons.forEach((mapping, buttons) -> {
+			MutableComponent key = mapping.getTranslatedKeyMessage().copy();
+			List<String> sharing = new ArrayList<>();
+
+			if (!mapping.isUnbound()) {
+				for (KeyMapping other : this.minecraft.options.keyMappings) {
+					if (other != mapping && other.same(mapping)) {
+						sharing.add(other.getName().startsWith("key.juiceclient.") ? keyName(other) : Component.translatable(other.getName()).getString());
+					}
+				}
+			}
+
+			Component shown;
+
+			if (mapping == this.bindingKey) {
+				shown = Component.literal("> ").append(key.withStyle(ChatFormatting.WHITE, ChatFormatting.UNDERLINE)).append(" <").withStyle(ChatFormatting.YELLOW);
+			} else if (!sharing.isEmpty()) {
+				shown = key.withStyle(ChatFormatting.GOLD);
+			} else {
+				shown = key;
+			}
+
+			buttons[0].setMessage(Component.literal(keyName(mapping) + ": ").append(shown));
+			buttons[0].setTooltip(sharing.isEmpty() ? null : Tooltip.create(Component.translatable("options.juiceclient.key.shared", String.join(", ", sharing))));
+			buttons[1].setMessage(Component.translatable("options.juiceclient.key.reset", mapping.getDefaultKey().getDisplayName()));
+			buttons[1].active = !mapping.isDefault();
+		});
+	}
+
+	private void keysChanged() {
+		this.bindingKey = null;
+		KeyMapping.resetMapping();
+		this.minecraft.options.save();
+		this.updateKeyButtons();
+	}
+
+	/** Starts waiting for a key for this mapping, as clicking its button does, for tests. */
+	public void startBinding(KeyMapping mapping) {
+		this.bindingKey = mapping;
+		this.updateKeyButtons();
+	}
+
+	/** The key waiting for a press, for tests. */
+	public @Nullable KeyMapping bindingKey() {
+		return this.bindingKey;
+	}
+
+	// While a key waits for a press, the next key pressed is bound to it; Escape unbinds it.
+	@Override
+	public boolean keyPressed(net.minecraft.client.input.KeyEvent event) {
+		if (this.bindingKey != null) {
+			this.bindingKey.setKey(event.isEscape() ? com.mojang.blaze3d.platform.InputConstants.UNKNOWN : com.mojang.blaze3d.platform.InputConstants.getKey(event));
+			this.keysChanged();
+			return true;
+		}
+
+		return super.keyPressed(event);
+	}
+
+	// Or the next mouse button clicked.
+	@Override
+	public boolean mouseClicked(net.minecraft.client.input.MouseButtonEvent event, boolean doubleClick) {
+		if (this.bindingKey != null) {
+			this.bindingKey.setKey(com.mojang.blaze3d.platform.InputConstants.Type.MOUSE.getOrCreate(event.button()));
+			this.keysChanged();
+			return true;
+		}
+
+		return super.mouseClicked(event, doubleClick);
 	}
 
 	/** Styled apart from the headers above color fields, which use the same kind of row. */
@@ -710,6 +906,7 @@ public class JuiceClientConfigScreen extends OptionsSubScreen {
 		String name = switch (id) {
 			case "xray" -> "key.juiceclient.xray";
 			case "freeLook" -> "key.juiceclient.freeLook";
+			case "zoom" -> "key.juiceclient.zoom";
 			default -> "key.juiceclient.section." + id;
 		};
 

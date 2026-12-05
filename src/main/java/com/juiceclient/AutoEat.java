@@ -388,6 +388,15 @@ public final class AutoEat {
 	}
 
 	/**
+	 * Whether the player is running, or trying to: sprinting, or holding the sprint and forward keys with enough food
+	 * to sprint, which a meal would stop. Walking doesn't count.
+	 */
+	public static boolean running(Minecraft client, LocalPlayer player) {
+		return player.isSprinting() || (client.options.keySprint.isDown() && client.options.keyUp.isDown()
+				&& (player.getFoodData().getFoodLevel() > 6 || player.getAbilities().mayfly));
+	}
+
+	/**
 	 * Whether a hostile mob is within the range, in blocks, and able to get at the player: one behind a wall, with
 	 * nothing solid seen through between them, doesn't count. Never with a range of 0.
 	 */
@@ -431,7 +440,12 @@ public final class AutoEat {
 			} else {
 				// Eating slows the player down: a hostile mob coming close stops the meal, to fight or get away. Not a
 				// golden apple eaten for its Regeneration, which is most needed in a fight.
-				if (player != null && !gapping && mobNearby(player, JuiceClient.CONFIG.autoEatMobRange)) {
+				// Nor while running: setting off at a sprint stops the meal, so the player isn't held to a walk.
+				if (player != null && !gapping && running(client, player)) {
+					HeldUse.cancel(client);
+					eating = false;
+					cooldown = COOLDOWN_TICKS;
+				} else if (player != null && !gapping && mobNearby(player, JuiceClient.CONFIG.autoEatMobRange)) {
 					HeldUse.cancel(client);
 					eating = false;
 					cooldown = COOLDOWN_TICKS;
@@ -481,7 +495,8 @@ public final class AutoEat {
 
 		// Never in the middle of something else: a menu, mining, drawing a bow or blocking. Nor while Smart Tool
 		// holds a tool, so that both go back to the same slot.
-		if (client.gui.screen() != null || player.isUsingItem() || client.gameMode.isDestroying() || SmartTool.isHoldingTool()) {
+		// Nor while running, as eating would slow the player to a walk; walking is fine.
+		if (client.gui.screen() != null || player.isUsingItem() || client.gameMode.isDestroying() || SmartTool.isHoldingTool() || running(client, player)) {
 			return;
 		}
 

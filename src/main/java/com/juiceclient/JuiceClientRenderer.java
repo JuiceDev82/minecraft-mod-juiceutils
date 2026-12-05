@@ -102,6 +102,11 @@ public final class JuiceClientRenderer {
 	private static final int MAX_MOB_TRACERS = 64;
 	/** Items lie in piles, so their labels stack up a little, but not so far as to lose track of which is which. */
 	private static final int MAX_ITEM_LABEL_SHIFT = 15;
+	private static final int LOGOUT_SPOT_COLOR = 0xFFFFAA00;
+	/** Enemy info is drawn this much bigger than other labels, and its items bigger again, to be told apart. */
+	private static final float ENEMY_TEXT_SCALE = 1.25F;
+	private static final float ENEMY_ITEM_SCALE = 2F;
+	private static final int ABSORPTION_COLOR = 0xFFFFCC33;
 
 	private final BaseTracker tracker;
 	private final JuiceClientConfig config;
@@ -119,6 +124,8 @@ public final class JuiceClientRenderer {
 	/** Where the entities matching a rule are, and that rule: they're outlined like items, not drawn as blocks. */
 	private Long2ObjectOpenHashMap<BaseRule> entityMarks = new Long2ObjectOpenHashMap<>();
 	private List<NameTags.Tag> nameTags = List.of();
+	private List<LogoutSpots.Spot> logoutSpots = List.of();
+	private List<EnemyInfo.Info> enemyInfo = List.of();
 	/** Where what the player is about to throw or shoot would go, or null. */
 	private Trajectory.@Nullable Path trajectory;
 	private int snapshotRevision = -1;
@@ -144,6 +151,8 @@ public final class JuiceClientRenderer {
 			this.outlinedItems = new IntOpenHashSet();
 			this.entityMarks = new Long2ObjectOpenHashMap<>();
 			this.nameTags = List.of();
+			this.logoutSpots = List.of();
+			this.enemyInfo = List.of();
 			this.trajectory = null;
 			this.snapshotRevision = -1;
 			return;
@@ -167,6 +176,8 @@ public final class JuiceClientRenderer {
 
 		this.outlinedItems = outlinedItems;
 		this.nameTags = this.config.nameTags ? JuiceClient.NAME_TAGS.tags(client.level, this.config, camera, partialTick) : List.of();
+		this.logoutSpots = this.config.logoutSpots ? JuiceClient.LOGOUT_SPOTS.spots() : List.of();
+		this.enemyInfo = this.config.enemyInfo ? EnemyInfo.collect(client.level, this.config, camera, partialTick) : List.of();
 
 		TracerMode tracerMode = this.config.tracerMode;
 		int limit = this.config.baseLimit();
@@ -194,7 +205,7 @@ public final class JuiceClientRenderer {
 		boolean esp = this.config.espEnabled;
 		boolean showBases = esp && !this.highlights.isEmpty() && (this.config.showChunkHighlights || this.config.showTracers || this.config.showBlockHighlights);
 
-		if (!showBases && this.players.isEmpty() && this.tracedMobs.isEmpty() && this.trajectory == null) {
+		if (!showBases && this.players.isEmpty() && this.tracedMobs.isEmpty() && this.trajectory == null && this.logoutSpots.isEmpty()) {
 			return;
 		}
 
@@ -242,6 +253,14 @@ public final class JuiceClientRenderer {
 					lines.forward.x * TRACER_START_DISTANCE, lines.forward.y * TRACER_START_DISTANCE, lines.forward.z * TRACER_START_DISTANCE,
 					(float) (center.x - cameraState.pos.x), (float) (center.y - cameraState.pos.y), (float) (center.z - cameraState.pos.z)
 			);
+		}
+
+		for (LogoutSpots.Spot spot : this.logoutSpots) {
+			AABB box = spot.box();
+			Vec3 camera = cameraState.pos;
+			lines.color = LOGOUT_SPOT_COLOR;
+			addBoxLines(lines, (float) (box.minX - camera.x), (float) (box.minY - camera.y), (float) (box.minZ - camera.z),
+					(float) (box.maxX - camera.x), (float) (box.maxY - camera.y), (float) (box.maxZ - camera.z));
 		}
 
 		for (Vec3 mob : this.tracedMobs) {
@@ -570,7 +589,7 @@ public final class JuiceClientRenderer {
 		boolean itemLabels = this.config.showItems && this.config.showItemLabels && !this.items.isEmpty();
 		boolean nameTagLabels = this.config.nameTags && !this.nameTags.isEmpty();
 
-		if (!chunkLabels && !itemLabels && !nameTagLabels) {
+		if (!chunkLabels && !itemLabels && !nameTagLabels && this.logoutSpots.isEmpty() && this.enemyInfo.isEmpty()) {
 			return;
 		}
 
@@ -580,7 +599,26 @@ public final class JuiceClientRenderer {
 		List<int[]> drawn = new ArrayList<>();
 		float scale = LABEL_SCALE * this.config.labelSize / 100F;
 
-		// Name tags first: they're the nearest, and each is a single short line.
+		// Enemy info first: it's what matters most up close.
+		for (EnemyInfo.Info info : this.enemyInfo) {
+			drawEnemyInfo(graphics, font, scale * ENEMY_TEXT_SCALE, worldToClip, camera, info, drawn);
+		}
+
+		long now = System.currentTimeMillis();
+
+		for (LogoutSpots.Spot spot : this.logoutSpots) {
+			AABB box = spot.box();
+			String label = LogoutSpots.label(spot, now);
+
+			if (this.config.showLabelDistance) {
+				label = itemLabel(label, box.getCenter().distanceTo(camera.pos));
+			}
+
+			drawLabel(graphics, font, scale, worldToClip, camera, new Vec3(box.getCenter().x, box.maxY + 0.3, box.getCenter().z),
+					List.of(new LabelLine(label, LOGOUT_SPOT_COLOR)), MAX_ITEM_LABEL_SHIFT, drawn);
+		}
+
+		// Name tags next: they're the nearest, and each is a single short line.
 		if (nameTagLabels) {
 			for (NameTags.Tag tag : this.nameTags) {
 				drawLabel(graphics, font, scale, worldToClip, camera, tag.pos(), List.of(new LabelLine(tag.label(), NAME_TAG_COLOR)), MAX_ITEM_LABEL_SHIFT, drawn);
@@ -779,6 +817,77 @@ public final class JuiceClientRenderer {
 		}
 
 		graphics.pose().popMatrix();
+	}
+
+	/**
+	 * A player's or mob's name and health, with what it holds and wears below, each item with its durability bar, its
+	 * bottom on a point above its head.
+	 */
+	private static void drawEnemyInfo(GuiGraphicsExtractor graphics, Font font, float scale, Matrix4f worldToClip, CameraRenderState camera, EnemyInfo.Info info,
+			List<int[]> drawn) {
+		Vector4f clip = worldToClip.transform(new Vector4f(
+				(float) (info.anchor().x - camera.pos.x),
+				(float) (info.anchor().y - camera.pos.y),
+				(float) (info.anchor().z - camera.pos.z),
+				1F
+		));
+
+		if (clip.w < NEAR) {
+			return;
+		}
+
+		String name = info.name() + " ";
+		String health = EnemyInfo.hearts(info.health());
+		String absorption = info.absorption() > 0 ? " +" + EnemyInfo.hearts(info.absorption()) : "";
+		int textWidth = font.width(name) + font.width(health) + font.width(absorption);
+		float itemScale = scale * ENEMY_ITEM_SCALE / ENEMY_TEXT_SCALE;
+		int itemSize = Mth.ceil(16 * itemScale);
+		int itemsWidth = info.items().size() * itemSize;
+		int textHeight = Mth.ceil(LABEL_LINE_HEIGHT * scale);
+		int width = Math.max(Mth.ceil(textWidth * scale), itemsWidth);
+		int height = textHeight + (info.items().isEmpty() ? 0 : itemSize);
+		int left = Math.round((clip.x / clip.w + 1F) / 2F * graphics.guiWidth()) - width / 2;
+		int top = Math.round((1F - clip.y / clip.w) / 2F * graphics.guiHeight()) - height;
+		int[] box = {left - LABEL_PADDING, top - LABEL_PADDING, left + width + LABEL_PADDING, top + height + LABEL_PADDING};
+
+		if (box[2] < 0 || box[0] > graphics.guiWidth() || box[3] < 0 || box[1] > graphics.guiHeight()) {
+			return;
+		}
+
+		drawn.add(box);
+		graphics.fill(box[0], box[1], box[2], box[3], LABEL_BACKGROUND);
+		graphics.pose().pushMatrix();
+		graphics.pose().translate(left + (width - textWidth * scale) / 2F, top);
+		graphics.pose().scale(scale);
+		graphics.text(font, name, 0, 0, 0xFFFFFFFF);
+		graphics.text(font, health, font.width(name), 0, EnemyInfo.healthColor(info.health(), info.maxHealth()));
+
+		if (!absorption.isEmpty()) {
+			graphics.text(font, absorption, font.width(name) + font.width(health), 0, ABSORPTION_COLOR);
+		}
+
+		graphics.pose().popMatrix();
+
+		if (info.items().isEmpty()) {
+			return;
+		}
+
+		graphics.pose().pushMatrix();
+		graphics.pose().translate(left + (width - itemsWidth) / 2F, top + textHeight);
+		graphics.pose().scale(itemScale);
+
+		for (int i = 0; i < info.items().size(); i++) {
+			net.minecraft.world.item.ItemStack stack = info.items().get(i);
+			graphics.item(stack, i * 16, 0);
+			graphics.itemDecorations(font, stack, i * 16, 0);
+		}
+
+		graphics.pose().popMatrix();
+	}
+
+	/** How many enemy info labels are showing, for tests. */
+	public List<EnemyInfo.Info> enemyInfo() {
+		return this.enemyInfo;
 	}
 
 	/** Puts how far away the nearest find is, and where, above the items. */

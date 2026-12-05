@@ -51,6 +51,10 @@ public final class JuiceClientConfig {
 	public static final int MIN_NAME_TAG_RANGE = 8;
 	public static final int MAX_NAME_TAG_RANGE = 64;
 	public static final int MAX_MOB_WARNING_DISTANCE = 32;
+	public static final int MIN_ENEMY_INFO_RANGE = 8;
+	public static final int MAX_ENEMY_INFO_RANGE = 64;
+	public static final int MIN_ZOOM_LEVEL = 2;
+	public static final int MAX_ZOOM_LEVEL = 50;
 	/** From when this mod was called Base Tracer. */
 	private static final String BASE_TRACER_FILE_NAME = "basetracer.properties";
 	/** From when this mod was called Light Tracer. */
@@ -235,6 +239,31 @@ public final class JuiceClientConfig {
 	public int labelSize = 80;
 	/** Blocks per second. */
 	public float freeLookSpeed = 20.0F;
+	/** Marks where another player in range left the game. */
+	public boolean logoutSpots = true;
+	/** Health, armor and held items above players and listed mobs. */
+	public boolean enemyInfo = true;
+	public boolean enemyInfoPlayers = true;
+	public boolean enemyInfoMobs = true;
+	/** Blocks from the camera that enemy info reaches. */
+	public int enemyInfoRange = 24;
+	/** The Elytra Swap key swaps an elytra and a chestplate. */
+	public boolean elytraSwap = true;
+	/** How many times closer the zoom key brings things at first. */
+	public int zoomLevel = 4;
+	/** The mouse wheel zooms in and out while the zoom key is held. */
+	public boolean zoomScroll = true;
+	/** Zooming eases in and out rather than jumping. */
+	public boolean zoomSmooth = true;
+	/** Hides chat messages holding any of {@link #chatFilterWords}. */
+	public boolean chatFilter = true;
+	/** Comma-separated words and phrases. */
+	public String chatFilterWords = "";
+	/** A message repeated straight after itself shows once, with a count. */
+	public boolean chatStack = true;
+	public boolean chatTimestamps = false;
+	/** Sounds in {@link #mutedSoundIds} aren't played. */
+	public boolean soundMute = true;
 	// Kept as ids so that entries from a temporarily removed mod aren't lost.
 	private TreeSet<String> excludedBlocks = new TreeSet<>(DEFAULT_EXCLUDED_BLOCKS);
 	// Only what differs from the default, so that hostile mobs from a newly added mod are on the list without asking.
@@ -251,6 +280,7 @@ public final class JuiceClientConfig {
 	private ArrayList<ItemGroup> sortGroupOrder = new ArrayList<>(List.of(ItemGroup.values()));
 	private TreeSet<String> nameTagEntityIds = new TreeSet<>();
 	private TreeSet<String> nameTagBlockIds = new TreeSet<>();
+	private TreeSet<String> mutedSoundIds = new TreeSet<>();
 	// Only read when importing the old JSON file, where tracerMode didn't exist yet.
 	@SerializedName("tracerPerSource")
 	private Boolean legacyTracerPerSource;
@@ -442,6 +472,21 @@ public final class JuiceClientConfig {
 		}
 
 		config.labelSize = Mth.clamp(readInt(properties, "labelSize", config.labelSize), MIN_LABEL_SIZE, MAX_LABEL_SIZE);
+		config.logoutSpots = Boolean.parseBoolean(properties.getProperty("logoutSpots", String.valueOf(config.logoutSpots)));
+		config.enemyInfo = Boolean.parseBoolean(properties.getProperty("enemyInfo", String.valueOf(config.enemyInfo)));
+		config.enemyInfoPlayers = Boolean.parseBoolean(properties.getProperty("enemyInfoPlayers", String.valueOf(config.enemyInfoPlayers)));
+		config.enemyInfoMobs = Boolean.parseBoolean(properties.getProperty("enemyInfoMobs", String.valueOf(config.enemyInfoMobs)));
+		config.enemyInfoRange = Mth.clamp(readInt(properties, "enemyInfoRange", config.enemyInfoRange), MIN_ENEMY_INFO_RANGE, MAX_ENEMY_INFO_RANGE);
+		config.elytraSwap = Boolean.parseBoolean(properties.getProperty("elytraSwap", String.valueOf(config.elytraSwap)));
+		config.zoomLevel = Mth.clamp(readInt(properties, "zoomLevel", config.zoomLevel), MIN_ZOOM_LEVEL, MAX_ZOOM_LEVEL);
+		config.zoomScroll = Boolean.parseBoolean(properties.getProperty("zoomScroll", String.valueOf(config.zoomScroll)));
+		config.zoomSmooth = Boolean.parseBoolean(properties.getProperty("zoomSmooth", String.valueOf(config.zoomSmooth)));
+		config.chatFilter = Boolean.parseBoolean(properties.getProperty("chatFilter", String.valueOf(config.chatFilter)));
+		config.chatFilterWords = properties.getProperty("chatFilterWords", config.chatFilterWords);
+		config.chatStack = Boolean.parseBoolean(properties.getProperty("chatStack", String.valueOf(config.chatStack)));
+		config.chatTimestamps = Boolean.parseBoolean(properties.getProperty("chatTimestamps", String.valueOf(config.chatTimestamps)));
+		config.soundMute = Boolean.parseBoolean(properties.getProperty("soundMute", String.valueOf(config.soundMute)));
+		readIds(properties.getProperty("mutedSounds", ""), config.mutedSoundIds);
 
 		try {
 			config.freeLookSpeed = Float.parseFloat(properties.getProperty("freeLookSpeed", String.valueOf(config.freeLookSpeed)));
@@ -708,6 +753,21 @@ public final class JuiceClientConfig {
 		properties.setProperty("lineWidth", String.valueOf(this.lineWidth));
 		properties.setProperty("labelSize", String.valueOf(this.labelSize));
 		properties.setProperty("freeLookSpeed", String.valueOf(this.freeLookSpeed));
+		properties.setProperty("logoutSpots", String.valueOf(this.logoutSpots));
+		properties.setProperty("enemyInfo", String.valueOf(this.enemyInfo));
+		properties.setProperty("enemyInfoPlayers", String.valueOf(this.enemyInfoPlayers));
+		properties.setProperty("enemyInfoMobs", String.valueOf(this.enemyInfoMobs));
+		properties.setProperty("enemyInfoRange", String.valueOf(this.enemyInfoRange));
+		properties.setProperty("elytraSwap", String.valueOf(this.elytraSwap));
+		properties.setProperty("zoomLevel", String.valueOf(this.zoomLevel));
+		properties.setProperty("zoomScroll", String.valueOf(this.zoomScroll));
+		properties.setProperty("zoomSmooth", String.valueOf(this.zoomSmooth));
+		properties.setProperty("chatFilter", String.valueOf(this.chatFilter));
+		properties.setProperty("chatFilterWords", this.chatFilterWords);
+		properties.setProperty("chatStack", String.valueOf(this.chatStack));
+		properties.setProperty("chatTimestamps", String.valueOf(this.chatTimestamps));
+		properties.setProperty("soundMute", String.valueOf(this.soundMute));
+		properties.setProperty("mutedSounds", String.join(",", this.mutedSoundIds));
 		properties.setProperty("excludedBlocks", String.join(",", this.excludedBlocks));
 		properties.setProperty("mobOverrides", String.join(",", this.mobOverrides));
 		properties.setProperty("ruleCount", String.valueOf(this.rules.size()));
@@ -886,6 +946,26 @@ public final class JuiceClientConfig {
 		}
 
 		this.mobTracerTypes = null;
+	}
+
+	public boolean isSoundMuted(net.minecraft.resources.Identifier id) {
+		return this.mutedSoundIds.contains(id.toString());
+	}
+
+	public void setSoundMuted(net.minecraft.resources.Identifier id, boolean muted) {
+		if (muted) {
+			this.mutedSoundIds.add(id.toString());
+		} else {
+			this.mutedSoundIds.remove(id.toString());
+		}
+	}
+
+	public int mutedSoundCount() {
+		return this.mutedSoundIds.size();
+	}
+
+	public void clearMutedSounds() {
+		this.mutedSoundIds.clear();
 	}
 
 	public void clearMobTracers() {

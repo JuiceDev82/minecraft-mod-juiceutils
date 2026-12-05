@@ -25,7 +25,9 @@ public enum SectionToggle {
 			flag(config -> config.mobTracers, (config, value) -> config.mobTracers = value)),
 	PLAYERS("players",
 			flag(config -> config.showPlayers, (config, value) -> config.showPlayers = value),
-			flag(config -> config.playerAlerts, (config, value) -> config.playerAlerts = value)),
+			flag(config -> config.playerAlerts, (config, value) -> config.playerAlerts = value),
+			flag(config -> config.logoutSpots, (config, value) -> config.logoutSpots = value),
+			flag(config -> config.enemyInfo, (config, value) -> config.enemyInfo = value)),
 	ITEMS("items",
 			flag(config -> config.showItems, (config, value) -> config.showItems = value)),
 	NAME_TAGS("nameTags",
@@ -45,7 +47,8 @@ public enum SectionToggle {
 			flag(config -> config.takeAll, (config, value) -> config.takeAll = value),
 			flag(config -> config.sortButtons, (config, value) -> config.sortButtons = value),
 			flag(config -> config.trajectories, (config, value) -> config.trajectories = value),
-			flag(config -> config.autoClutch, (config, value) -> config.autoClutch = value));
+			flag(config -> config.autoClutch, (config, value) -> config.autoClutch = value),
+			flag(config -> config.elytraSwap, (config, value) -> config.elytraSwap = value));
 
 	private record Flag(Predicate<JuiceClientConfig> get, BiConsumer<JuiceClientConfig, Boolean> set) {
 	}

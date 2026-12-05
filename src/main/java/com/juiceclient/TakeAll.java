@@ -2,7 +2,9 @@ package com.juiceclient;
 
 import java.util.ArrayDeque;
 import java.util.Deque;
+import java.util.HashSet;
 import java.util.Random;
+import java.util.Set;
 
 import net.fabricmc.fabric.api.client.screen.v1.Screens;
 
@@ -29,6 +31,10 @@ import com.juiceclient.mixin.AbstractContainerScreenAccessor;
  * Take All and Put All buttons on storage screens: chests, barrels, ender chests, shulker boxes, hoppers,
  * dispensers and droppers. They shift-click each slot in turn, sending the server just what shift-clicking them by
  * hand would. Each wait between slots is picked anew, from none up to the chosen delay, so there's no steady beat.
+ * <p>
+ * Partial stacks of the same thing are gathered into one first, as double-clicking one does by hand, and moved as one:
+ * picked up, double-clicked, put back down and shift-clicked. Only when the other side has none of that thing, since a
+ * double-click gathers from both sides.
  */
 public final class TakeAll {
 	private static final int BUTTON_WIDTH = 50;
@@ -38,6 +44,12 @@ public final class TakeAll {
 	private static int containerId = -1;
 	private static int wait;
 	private static boolean putting;
+	/** The slots being moved from, which a double-click may gather from. */
+	private static final Set<Integer> region = new HashSet<>();
+	/** The slot partial stacks are being gathered into, or -1; and the click it's on. */
+	private static int gathering = -1;
+	private static int gatherStep;
+	private static int gathers;
 	private static final Random random = new Random();
 
 	private TakeAll() {
@@ -87,6 +99,8 @@ public final class TakeAll {
 
 		AbstractContainerMenu menu = screen.getMenu();
 		queue.clear();
+		region.clear();
+		gathering = -1;
 		containerId = menu.containerId;
 		wait = 0;
 		putting = put;
@@ -108,24 +122,26 @@ public final class TakeAll {
 			}
 
 			queue.addLast(slot.index);
+			region.add(slot.index);
 		}
 	}
 
 	public static boolean isTaking() {
-		return !queue.isEmpty();
+		return !queue.isEmpty() || gathering >= 0;
 	}
 
 	public static void tick(Minecraft client) {
-		if (queue.isEmpty()) {
+		if (!isTaking()) {
 			return;
 		}
 
 		LocalPlayer player = client.player;
 
-		// Closed, or another screen opened: stop.
+		// Closed, or another screen opened: stop. Anything on the cursor goes back to the inventory with the screen.
 		if (player == null || client.gameMode == null || !(client.gui.screen() instanceof AbstractContainerScreen<?> screen)
 				|| screen.getMenu().containerId != containerId) {
 			queue.clear();
+			gathering = -1;
 			return;
 		}
 
@@ -138,30 +154,110 @@ public final class TakeAll {
 		int delay = JuiceClient.CONFIG.takeAllDelay;
 		int next = 0;
 
-		// A wait of none takes the next slot this same tick; with no delay at all, that's everything.
+		// A wait of none makes the next click this same tick; with no delay at all, that's everything.
 		do {
-			int index = queue.removeFirst();
-			Slot slot = menu.getSlot(index);
+			if (gathering >= 0) {
+				if (!gatherClick(client, player, menu)) {
+					return;
+				}
+			} else {
+				int index = queue.removeFirst();
+				Slot slot = menu.getSlot(index);
 
-			if (!slot.hasItem()) {
-				continue;
-			}
+				if (!slot.hasItem()) {
+					continue;
+				}
 
-			ItemStack before = slot.getItem().copy();
-			client.gameMode.handleContainerInput(containerId, index, 0, ContainerInput.QUICK_MOVE, player);
+				if (menu.getCarried().isEmpty() && canGather(menu, index)) {
+					gathering = index;
+					gatherStep = 0;
 
-			// Nothing moved: where it was going is full.
-			if (ItemStack.matches(before, slot.getItem())) {
-				queue.clear();
-				String key = putting ? "message.juiceclient.putAll.full" : "message.juiceclient.takeAll.full";
-				player.sendOverlayMessage(Component.translatable(key).withStyle(ChatFormatting.RED));
-				return;
+					if (!gatherClick(client, player, menu)) {
+						return;
+					}
+				} else if (!quickMove(client, player, menu, index)) {
+					return;
+				}
 			}
 
 			next = nextWait(random, delay);
-		} while (next == 0 && !queue.isEmpty());
+		} while (next == 0 && isTaking());
 
 		wait = next - 1;
+	}
+
+	/** One click of gathering partial stacks into the slot and moving them. Returns false when it had to stop. */
+	private static boolean gatherClick(Minecraft client, LocalPlayer player, AbstractContainerMenu menu) {
+		int index = gathering;
+
+		switch (gatherStep++) {
+			// Picked up, then double-clicked to gather the rest, then put back down.
+			case 0, 2 -> client.gameMode.handleContainerInput(containerId, index, 0, ContainerInput.PICKUP, player);
+			case 1 -> {
+				client.gameMode.handleContainerInput(containerId, index, 0, ContainerInput.PICKUP_ALL, player);
+				gathers++;
+			}
+			default -> {
+				gathering = -1;
+				return quickMove(client, player, menu, index);
+			}
+		}
+
+		return true;
+	}
+
+	/**
+	 * Whether the slot's stack has partial stacks of the same thing to gather with it, among the slots being moved,
+	 * and none of it anywhere else that a double-click would take from too.
+	 */
+	public static boolean canGather(AbstractContainerMenu menu, int index) {
+		ItemStack stack = menu.getSlot(index).getItem();
+
+		if (stack.getCount() >= stack.getMaxStackSize()) {
+			return false;
+		}
+
+		boolean partner = false;
+
+		for (Slot slot : menu.slots) {
+			if (slot.index == index || !ItemStack.isSameItemSameComponents(slot.getItem(), stack)) {
+				continue;
+			}
+
+			if (!region.contains(slot.index)) {
+				return false;
+			}
+
+			partner |= slot.getItem().getCount() < slot.getItem().getMaxStackSize();
+		}
+
+		return partner;
+	}
+
+	/** Shift-clicks the slot. Returns false, saying so, when nothing moved because where it was going is full. */
+	private static boolean quickMove(Minecraft client, LocalPlayer player, AbstractContainerMenu menu, int index) {
+		Slot slot = menu.getSlot(index);
+
+		if (!slot.hasItem()) {
+			return true;
+		}
+
+		ItemStack before = slot.getItem().copy();
+		client.gameMode.handleContainerInput(containerId, index, 0, ContainerInput.QUICK_MOVE, player);
+
+		if (ItemStack.matches(before, slot.getItem())) {
+			queue.clear();
+			String key = putting ? "message.juiceclient.putAll.full" : "message.juiceclient.takeAll.full";
+			player.sendOverlayMessage(Component.translatable(key).withStyle(ChatFormatting.RED));
+			return false;
+		}
+
+		return true;
+	}
+
+	/** How many times partial stacks were gathered by double-clicking, for tests. */
+	public static int gathers() {
+		return gathers;
 	}
 
 	/** Ticks to wait before the next slot: any from none up to the delay. */

@@ -7,6 +7,8 @@
 		"BossHealthOverlayAccessor",
 		"BossHealthOverlayMixin",
 		"CameraMixin",
+		"ChatComponentAccessor",
+		"ChatComponentMixin",
 		"ClientLevelMixin",
 		"EntityMixin",
 		"EntityRendererMixin",
@@ -17,10 +19,13 @@
 		"LightmapRenderStateExtractorMixin",
 		"LocalPlayerMixin",
 		"MinecraftMixin",
+		"MouseHandlerMixin",
 		"MobEffectFogEnvironmentMixin",
 		"MultiPlayerGameModeMixin",
+		"OptionsMixin",
 		"RenderSectionRegionMixin",
-		"SodiumLevelSliceMixin"
+		"SodiumLevelSliceMixin",
+		"SoundEngineMixin"
 	],
 	"injectors": {
 		"defaultRequire": 1

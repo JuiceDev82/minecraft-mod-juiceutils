@@ -22,6 +22,10 @@ Because the mod is client-only, it works on any server. The server doesn't need 
 - **Mobs and players:** outlines hostile mobs and other players along their shape. Warns you when a hostile mob is
   close; piglins and zombified piglins only count when they're aggressive. A message and a ding tell you when a player
   comes into or goes out of range.
+- **Logout Spots:** marks where another player in range left the game with an outline of where they stood, their name
+  and how long ago. The mark goes when they come back or you change world.
+- **Enemy Info:** shows above other players, and the mobs on your Mobs list, their health in hearts, with absorption in
+  gold, and what they hold and wear, each item with its durability bar. Players and mobs can each be turned off.
 - **Mob Tracers:** draws a red line, through walls, to every mob of the types you choose under Traced Mobs, up to the
   64 nearest. The list is separate from the outlined mobs, and the color can be changed.
 - **Items:** labels dropped items and outlines them along their shape, with the label in the outline color.
@@ -32,6 +36,8 @@ Because the mod is client-only, it works on any server. The server doesn't need 
   horizon doesn't fade into black at night. With a shader pack, it brightens as far as the pack does for Night
   Vision, through a hidden Night Vision effect only you see. Mobs still spawn by the real light.
 - **Free Look:** moves the camera around without turning your character.
+- **Zoom:** hold `Z` to zoom in, 4x by default, with the mouse turning slower to match. While it's held, the mouse
+  wheel zooms further in or back out instead of changing your hotbar slot. Each press starts again from your chosen zoom.
 - **Trajectories:** shows the path of what you're about to throw or shoot, with an X where it lands: ender pearls,
   snowballs, eggs, splash and lingering potions, bottles o' enchanting, wind charges, a bow being drawn, a loaded crossbow
   and a trident being readied. A mob or player it would hit is outlined.
@@ -69,6 +75,7 @@ Because the mod is client-only, it works on any server. The server doesn't need 
   low. When your hotbar runs out of food, it moves the best food from the rest of your inventory into it once you stand
   still, as moving items while running gets you held back on many servers. While a hostile
   mob is within 10 blocks, by default, and not behind a wall, it waits, and stops a meal it's eating, as eating slows you down.
+  It doesn't eat while you sprint, though walking is fine, and setting off at a sprint stops a meal.
 - **Auto Gap:** at or below 5 hearts, by default, without Regeneration, eats a golden apple from your hotbar for its
   Regeneration, then goes back to your slot. An enchanted golden apple is only eaten when there's no golden apple. It
   comes before Auto Eat, stopping a meal partway through for the apple, and doesn't wait for mobs nearby. With none in
@@ -84,6 +91,9 @@ Because the mod is client-only, it works on any server. The server doesn't need 
   anticheats undo inventory moves made then; your slot in hand comes back straight after. To have one ready while a
   shield is in your offhand, one totem is kept in your hotbar, moved there while you stand still (Spare Totem In
   Hotbar). Standing still, or with no totem in the hotbar, it goes in through the inventory as before.
+- **Elytra Swap:** `B` swaps between an elytra and your best chestplate. From your hotbar it's put on the way
+  right-clicking it does, which works while flying or falling, and your slot in hand stays the same; from the rest of
+  your inventory, it goes through the inventory.
 - **Auto Armor:** wears the best armor in your inventory, counting protection enchantments, one piece every half second.
   While an elytra is on, no chestplate goes on. Anything with Curse of Binding is never put on.
 - **Auto Drop:** drops the items you choose, such as junk picked up while mining, once you've stood still for half a
@@ -98,6 +108,8 @@ Because the mod is client-only, it works on any server. The server doesn't need 
   your previous item.
 - **Take All / Put All:** buttons on chests, barrels, shulker boxes, hoppers, dispensers and droppers to move everything
   in or out. Put All can include the hotbar, and it can move only the items on your list or everything except them.
+  Partial stacks of the same thing are gathered into one with a double-click first and moved as one stack, unless the
+  other side has some of it too, since a double-click would take from there as well.
 - **Sort:** buttons on storage screens and in your inventory that sort by type, by most items or by value, joining
   partial stacks and leaving your hotbar alone. Stacks are picked up and put down one click at a time, like by hand.
   The small button beside Sort changes the order. By type, things are grouped as armor, weapons, tools, wood, stone,
@@ -105,23 +117,36 @@ Because the mod is client-only, it works on any server. The server doesn't need 
   be changed under Sort Group Order. Under Sort Priorities, you can choose items that always go to the
   front or the back.
 
+- **Chat:** hides messages holding words or phrases you choose, such as `[AD]`, in any case. A message that comes
+  again straight after itself shows once with a count, such as `(x3)`. Timestamps can go before each message.
+- **Mute Sounds:** pick sounds to silence under Muted Sounds, such as "Something fell", the thud of a big fall. Every
+  sound in the game is listed by its subtitle and id, and the ones heard in the last two minutes come first, so the
+  easiest way to find one is to hear it, then open the list.
+
 ## Default keys
 
 | Key | Action |
 | --- | --- |
-| `L` | Toggle Juice Client |
-| `J` | Toggle Free Look |
+| `=` | Toggle Juice Client |
+| `L` | Open the mod's settings |
+| `R` | Toggle Free Look |
 | `X` | Toggle X-Ray |
 | `G` | Toggle Full Bright |
-| Mouse button 4 | Quick Use |
+| Middle mouse button | Quick Use |
+| `Z` (hold) | Zoom |
+| `B` | Swap elytra and chestplate |
 
-Each settings section also has its own on/off key, unbound by default, shown next to its title in the settings.
-**Open Settings** opens the mod's settings straight from the game; it's unbound by default, so give it a key under
-Options → Controls.
-Searching "Juice Client" under Options → Controls lists all of the mod's keys.
+`L` is also the game's Advancements key; while they share it, `L` opens the mod's settings. The middle mouse button is
+also Pick Block: Quick Use takes it, except in creative, where it picks blocks. Each settings section also has its own on/off key, unbound by default, shown next to
+its title in the settings. Searching "Juice Client" under Options → Controls lists all of the mod's keys.
 
-You can change these under Options → Controls. Every feature can be adjusted or turned off in the mod's settings, which
-open from [Mod Menu](https://modrinth.com/mod/modmenu) or with the Open Settings key.
+The mod keeps a copy of its keys in `config/juiceclient-keys.properties`. The game forgets a mod's keys when it's
+started without that mod, so after playing without Juice Client for a while, its keys are put back from the copy.
+
+You can change these in the Keys section of the mod's settings, or under Options → Controls. In the settings, click a
+key and press the new key or mouse button, or Escape to unbind it. A key the game or another key also uses shows in
+gold, with what shares it. Every feature can be adjusted or turned off in the mod's settings, which
+open from [Mod Menu](https://modrinth.com/mod/modmenu) or with `L`.
 
 ## Saving your settings
 

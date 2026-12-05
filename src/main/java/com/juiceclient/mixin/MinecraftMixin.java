@@ -11,6 +11,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.world.entity.Entity;
 
 import com.juiceclient.JuiceClientRenderer;
+import com.juiceclient.QuickUse;
 import com.juiceclient.SmartTool;
 
 @Mixin(Minecraft.class)
@@ -19,6 +20,14 @@ public class MinecraftMixin {
 	@ModifyReturnValue(method = "shouldEntityAppearGlowing", at = @At("RETURN"))
 	private boolean juiceclient$outlineMobs(boolean glowing, Entity entity) {
 		return glowing || JuiceClientRenderer.isOutlined(entity);
+	}
+
+	// Quick Use on the Pick Block key comes first outside creative: picking would make the server reset the slot in hand.
+	@Inject(method = "pickBlockOrEntity", at = @At("HEAD"), cancellable = true)
+	private void juiceclient$quickUseOverPick(CallbackInfo ci) {
+		if (QuickUse.takesPickKey((Minecraft) (Object) this)) {
+			ci.cancel();
+		}
 	}
 
 	// Before the right-click is handled: a boat for water is in hand by the time the game uses what's held.

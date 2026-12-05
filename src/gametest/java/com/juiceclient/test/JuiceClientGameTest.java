@@ -48,6 +48,7 @@ import net.minecraft.world.phys.Vec3;
 
 import com.juiceclient.Trajectory;
 
+import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
 import net.fabricmc.loader.api.FabricLoader;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
@@ -119,7 +120,7 @@ public class JuiceClientGameTest implements FabricClientGameTest {
 	private static final List<String> FILTER = java.util.Arrays.stream(System.getProperty("juiceclient.tests", "").split(","))
 			.map(word -> word.trim().toLowerCase(java.util.Locale.ROOT)).filter(word -> !word.isEmpty()).toList();
 	private static final Set<String> USED_FILTER_WORDS = new java.util.HashSet<>();
-	private static final List<String> WORLD_TESTS = List.of("AutoClutch", "BlockUpdates", "ChunkReload", "ExcludedBlocksScreen", "BaseRules", "RuleLabels", "HostileMobs", "EntityRules", "ModuleSplash", "XRay", "FullBright", "MobWarning", "PiglinWarning", "DroppedItems", "SmartTool", "LavaGuard", "FallGuard", "HotbarFill", "MobTracers", "AutoEat", "QuickUse", "AutoTotem", "AutoArmor", "AutoDrop", "AntiDrop", "AutoWeapon", "SettingsTransfer", "FoodResupply", "NameTags", "TakeAll", "Sort", "Trajectory", "BossBarStack", "ArmorStatus", "CustomRule", "BasePriority", "RuleScreens", "surveyStructures", "buildScene", "TracerModes", "ItemLabelDistance", "takeScreenshots", "takeBusynessScreenshot", "ToggleKey", "FreeLook");
+	private static final List<String> WORLD_TESTS = List.of("AutoClutch", "BlockUpdates", "ChunkReload", "ExcludedBlocksScreen", "BaseRules", "RuleLabels", "HostileMobs", "EntityRules", "ModuleSplash", "XRay", "FullBright", "MobWarning", "PiglinWarning", "DroppedItems", "SmartTool", "LavaGuard", "FallGuard", "HotbarFill", "MobTracers", "AutoEat", "QuickUse", "AutoTotem", "AutoArmor", "AutoDrop", "AntiDrop", "AutoWeapon", "SettingsTransfer", "FoodResupply", "NameTags", "TakeAll", "Sort", "Trajectory", "BossBarStack", "ArmorStatus", "CustomRule", "BasePriority", "RuleScreens", "surveyStructures", "buildScene", "TracerModes", "ItemLabelDistance", "takeScreenshots", "takeBusynessScreenshot", "ToggleKey", "FreeLook", "LogoutSpots", "EnemyInfo", "ElytraSwap", "Zoom", "ChatFilter", "SettingsKeys", "SoundMute");
 
 	private static boolean selected(String name) {
 		if (FILTER.isEmpty()) {
@@ -232,6 +233,13 @@ public class JuiceClientGameTest implements FabricClientGameTest {
 			run("ItemLabelDistance", () -> testItemLabelDistance());
 			run("takeScreenshots", () -> takeScreenshots(context, server, connection));
 			run("takeBusynessScreenshot", () -> takeBusynessScreenshot(context, server, connection));
+			run("LogoutSpots", () -> testLogoutSpots());
+			run("EnemyInfo", () -> testEnemyInfo(context, server));
+			run("ElytraSwap", () -> testElytraSwap(context, server));
+			run("Zoom", () -> testZoom(context, server));
+			run("ChatFilter", () -> testChatFilter(context));
+			run("SettingsKeys", () -> testSettingsKeys(context));
+			run("SoundMute", () -> testSoundMute(context, server));
 			run("ToggleKey", () -> testToggleKey(context));
 			run("FreeLook", () -> testFreeLook(context, server, connection));
 		}
@@ -658,6 +666,10 @@ public class JuiceClientGameTest implements FabricClientGameTest {
 		allOff.stackBossBars = false;
 		allOff.armorStatus = false;
 		allOff.autoWeapon = false;
+		allOff.logoutSpots = false;
+		allOff.enemyInfo = false;
+		allOff.chatStack = false;
+		allOff.elytraSwap = false;
 		List<String> none = context.computeOnClient(client -> splashText(ModuleSplash.groups(allOff, false)));
 		check(none.isEmpty(), "Splash should have no sections with everything off: " + none);
 
@@ -1424,7 +1436,8 @@ public class JuiceClientGameTest implements FabricClientGameTest {
 		context.runOnClient(client -> ((JuiceClientConfigScreen) client.gui.screen()).applyFilter("free look"));
 		context.waitTicks(2);
 		int freeLookRows = context.computeOnClient(client -> ((JuiceClientConfigScreen) client.gui.screen()).shownRows());
-		check(freeLookRows == 2, "A matching section should show whole: " + freeLookRows);
+		// The Free Look section, and its key under Keys.
+		check(freeLookRows == 4, "A matching section should show whole: " + freeLookRows);
 		context.runOnClient(client -> ((JuiceClientConfigScreen) client.gui.screen()).applyFilter("zzzz"));
 		context.waitTicks(2);
 		check(context.computeOnClient(client -> ((JuiceClientConfigScreen) client.gui.screen()).shownRows()) == 1, "No match should show one message row");
@@ -1578,7 +1591,7 @@ public class JuiceClientGameTest implements FabricClientGameTest {
 		});
 		context.waitTicks(1);
 
-		InputConstants.Key freeLookKey = InputConstants.Type.KEYSYM.getOrCreate(GLFW.GLFW_KEY_J);
+		InputConstants.Key freeLookKey = InputConstants.Type.KEYSYM.getOrCreate(GLFW.GLFW_KEY_R);
 		context.getInput().pressKey(freeLookKey);
 		context.waitFor(client -> FreeLook.isActive(), TIMEOUT_TICKS);
 
@@ -1777,6 +1790,43 @@ public class JuiceClientGameTest implements FabricClientGameTest {
 
 		context.runOnClient(client -> JuiceClient.CONFIG.autoEatMobRange = 10);
 		server.runCommand("kill @e[type=minecraft:zombie]");
+		context.waitTicks(15);
+
+		// Not while running, and setting off at a sprint stops a meal; walking is fine.
+		server.runOnServer(minecraftServer -> minecraftServer.getPlayerList().getPlayers().getFirst().getFoodData().setFoodLevel(20));
+		server.runCommand("fill 8 99 7 60 99 9 minecraft:barrier");
+		server.runCommand("item replace entity @a hotbar.5 with minecraft:cooked_beef 8");
+		server.runCommand("tp @a 8.5 100 8.5 -90 0");
+		context.waitTicks(5);
+		server.runOnServer(minecraftServer -> minecraftServer.getPlayerList().getPlayers().getFirst().getFoodData().setFoodLevel(10));
+		context.runOnClient(client -> {
+			client.options.keySprint.setDown(true);
+			client.options.keyUp.setDown(true);
+		});
+		context.waitTicks(30);
+		check(context.computeOnClient(client -> !AutoEat.isEating() && client.player.getInventory().getItem(5).getCount() == 8 && client.player.getX() > 12),
+				"Shouldn't eat while running");
+		// Letting go of sprint keeps the run going until the player stops, as in the game.
+		context.runOnClient(client -> {
+			client.options.keySprint.setDown(false);
+			client.options.keyUp.setDown(false);
+		});
+		context.waitTicks(3);
+		context.runOnClient(client -> client.options.keyUp.setDown(true));
+		context.waitFor(client -> AutoEat.isEating(), TIMEOUT_TICKS);
+		check(context.computeOnClient(client -> client.options.keyUp.isDown()), "Should eat while walking");
+		context.runOnClient(client -> client.options.keySprint.setDown(true));
+		context.waitFor(client -> !AutoEat.isEating(), TIMEOUT_TICKS);
+		context.waitTicks(5);
+		check(context.computeOnClient(client -> client.player.getInventory().getItem(5).getCount() == 8 && client.player.getInventory().getSelectedSlot() == 0),
+				"Sprinting off should stop the meal, with the sword back in hand");
+		context.runOnClient(client -> {
+			client.options.keySprint.setDown(false);
+			client.options.keyUp.setDown(false);
+		});
+		server.runCommand("fill 8 99 7 60 99 9 minecraft:air");
+		server.runCommand("tp @a 8.5 100 8.5 -90 0");
+
 		server.runOnServer(minecraftServer -> minecraftServer.getPlayerList().getPlayers().getFirst().getFoodData().setFoodLevel(20));
 		server.runCommand("clear @a");
 		server.runCommand("gamemode spectator @a");
@@ -2089,6 +2139,15 @@ public class JuiceClientGameTest implements FabricClientGameTest {
 			return loaded.isMobTraced(EntityTypes.PIG) && loaded.isMobTraced(EntityTypes.CREEPER) && !loaded.isMobTraced(EntityTypes.ZOMBIE);
 		}), "Traced mobs should be saved and loaded");
 
+		// Opened, the search takes typing straight away, without a click.
+		context.runOnClient(client -> client.gui.setScreen(new JuiceClientConfigScreen(null)));
+		context.waitTicks(5);
+		context.getInput().typeChars("tracer");
+		context.waitTicks(2);
+		check(context.computeOnClient(client -> client.gui.screen() instanceof JuiceClientConfigScreen settings && settings.searchText().equals("tracer")),
+				"Typing on opening the settings should go into the search");
+		context.runOnClient(client -> ((JuiceClientConfigScreen) client.gui.screen()).jumpTo("options.juiceclient.section.bases"));
+
 		// Clicked with the mouse in the settings, as a player would.
 		context.runOnClient(client -> client.gui.setScreen(new JuiceClientConfigScreen(null)));
 		context.waitTicks(5);
@@ -2323,6 +2382,346 @@ public class JuiceClientGameTest implements FabricClientGameTest {
 		server.runCommand("effect clear @a");
 		server.runCommand("clear @a");
 		context.waitTicks(5);
+	}
+
+	private static void testLogoutSpots() {
+		com.juiceclient.LogoutSpots spots = new com.juiceclient.LogoutSpots();
+		java.util.UUID steve = java.util.UUID.randomUUID();
+		java.util.UUID alex = java.util.UUID.randomUUID();
+		java.util.UUID bob = java.util.UUID.randomUUID();
+		java.util.UUID hidden = java.util.UUID.randomUUID();
+		AABB steveBox = new AABB(0, 64, 0, 0.6, 65.8, 0.6);
+		AABB alexBox = new AABB(10, 64, 10, 10.6, 65.8, 10.6);
+		java.util.Set<java.util.UUID> listed = new java.util.HashSet<>(List.of(steve, alex, bob));
+		java.util.Map<java.util.UUID, com.juiceclient.LogoutSpots.Sighting> all = new java.util.HashMap<>();
+		all.put(steve, new com.juiceclient.LogoutSpots.Sighting("Steve", steveBox, true));
+		all.put(alex, new com.juiceclient.LogoutSpots.Sighting("Alex", alexBox, true));
+		all.put(hidden, new com.juiceclient.LogoutSpots.Sighting("Hidden", steveBox, false));
+		spots.update(all, listed::contains, 0);
+
+		// Walking out of range keeps a player on the list: no spot. Nor for one never on it.
+		spots.update(java.util.Map.of(alex, all.get(alex)), listed::contains, 1000);
+		check(spots.spots().isEmpty(), "Going out of range isn't logging out");
+
+		// Leaving the game: off the list and out of sight.
+		listed.remove(alex);
+		spots.update(java.util.Map.of(), listed::contains, 2000);
+		check(spots.spots().size() == 1 && spots.spots().getFirst().name().equals("Alex") && spots.spots().getFirst().box().equals(alexBox),
+				"Alex logging out should leave a spot where Alex was: " + spots.spots());
+		check(com.juiceclient.LogoutSpots.label(spots.spots().getFirst(), 2000 + 125_000).equals("Alex logged out 2m ago"), "The label should say who and when");
+
+		// Out of sight first and off the list a little later still counts.
+		spots.update(java.util.Map.of(bob, new com.juiceclient.LogoutSpots.Sighting("Bob", steveBox, true)), listed::contains, 3000);
+		spots.update(java.util.Map.of(), listed::contains, 3000);
+		spots.update(java.util.Map.of(), listed::contains, 3000);
+		listed.remove(bob);
+		spots.update(java.util.Map.of(), listed::contains, 3000);
+		check(spots.spots().stream().anyMatch(spot -> spot.name().equals("Bob")), "Bob dropping off the list just after going out of sight should count");
+
+		// Off the list long after going out of sight is just someone far off leaving.
+		spots.update(java.util.Map.of(steve, all.get(steve)), listed::contains, 4000);
+
+		for (int i = 0; i <= com.juiceclient.LogoutSpots.GRACE_TICKS + 1; i++) {
+			spots.update(java.util.Map.of(), listed::contains, 4000);
+		}
+
+		listed.remove(steve);
+		spots.update(java.util.Map.of(), listed::contains, 5000);
+		check(spots.spots().stream().noneMatch(spot -> spot.name().equals("Steve")), "Leaving long after going out of range shouldn't leave a spot");
+
+		// Coming back takes the spot away.
+		listed.add(alex);
+		spots.update(java.util.Map.of(), listed::contains, 6000);
+		check(spots.spots().stream().noneMatch(spot -> spot.name().equals("Alex")), "Alex's spot should go once Alex is back");
+	}
+
+	private static void testEnemyInfo(ClientGameTestContext context, TestServerContext server) {
+		check(com.juiceclient.EnemyInfo.hearts(15).equals("7.5\u2764") && com.juiceclient.EnemyInfo.hearts(20).equals("10\u2764"), "Health should read in hearts");
+		server.runCommand("setblock 8 99 8 minecraft:barrier");
+		server.runCommand("tp @a 8.5 100 8.5 -90 0");
+		server.runCommand("gamemode survival @a");
+		server.runCommand("summon minecraft:zombie 13.5 100 8.5 {NoAI:1b,Silent:1b,PersistenceRequired:1b,Health:10f,"
+				+ "equipment:{mainhand:{id:\"minecraft:diamond_sword\",count:1},head:{id:\"minecraft:iron_helmet\",count:1,components:{\"minecraft:damage\":100}}}}");
+		server.runCommand("summon minecraft:zombie 40.5 100 8.5 {NoAI:1b,Silent:1b,PersistenceRequired:1b}");
+		server.runCommand("summon minecraft:cow 12.5 100 10.5 {NoAI:1b,Silent:1b,PersistenceRequired:1b}");
+		context.waitTicks(10);
+		check(context.computeOnClient(client -> {
+			var shown = JuiceClient.RENDERER.enemyInfo();
+			return shown.size() == 1 && shown.getFirst().health() == 10F && shown.getFirst().items().size() == 2
+					&& shown.getFirst().items().get(0).is(Items.DIAMOND_SWORD) && shown.getFirst().items().get(1).is(Items.IRON_HELMET);
+		}), "The near zombie should show its health, sword and helmet; not the far one or the cow");
+		context.takeScreenshot("juiceclient_enemy_info");
+
+		context.runOnClient(client -> JuiceClient.CONFIG.enemyInfoMobs = false);
+		context.waitTicks(3);
+		check(context.computeOnClient(client -> JuiceClient.RENDERER.enemyInfo().isEmpty()), "With mobs off, no zombie should show");
+		context.runOnClient(client -> JuiceClient.CONFIG.enemyInfoMobs = true);
+		server.runCommand("kill @e[type=!minecraft:player]");
+		server.runCommand("setblock 8 99 8 minecraft:air");
+		server.runCommand("gamemode spectator @a");
+		context.waitTicks(5);
+	}
+
+	private static void testElytraSwap(ClientGameTestContext context, TestServerContext server) {
+		check(context.computeOnClient(client -> java.util.Arrays.stream(client.options.keyMappings)
+				.anyMatch(key -> key.getName().equals("key.juiceclient.elytraSwap") && KeyMappingHelper.getBoundKeyOf(key).getValue() == GLFW.GLFW_KEY_B)),
+				"Elytra Swap should be on B");
+		server.runCommand("setblock 8 99 8 minecraft:barrier");
+		server.runCommand("tp @a 8.5 100 8.5 -90 0");
+		server.runCommand("gamemode survival @a");
+		server.runCommand("clear @a");
+		server.runCommand("item replace entity @a hotbar.0 with minecraft:iron_sword");
+		server.runCommand("item replace entity @a hotbar.3 with minecraft:elytra");
+		server.runCommand("item replace entity @a inventory.1 with minecraft:diamond_chestplate");
+		context.runOnClient(client -> client.player.getInventory().setSelectedSlot(0));
+		context.waitTicks(5);
+
+		// From the hotbar, put on by using it; the sword stays in hand.
+		context.runOnClient(com.juiceclient.ElytraSwap::press);
+		context.waitTicks(10);
+		check(server.computeOnServer(minecraftServer -> {
+			var player = minecraftServer.getPlayerList().getPlayers().getFirst();
+			return player.getItemBySlot(EquipmentSlot.CHEST).is(Items.ELYTRA) && player.getInventory().getItem(3).isEmpty() && player.getInventory().getSelectedSlot() == 0;
+		}), "The elytra should go on from the hotbar, with the sword still in hand");
+
+		// Auto Armor leaves the elytra on.
+		context.waitTicks(30);
+		check(context.computeOnClient(client -> client.player.getItemBySlot(EquipmentSlot.CHEST).is(Items.ELYTRA)), "Auto Armor shouldn't swap the elytra for the chestplate");
+
+		// From the inventory, through clicks: the elytra goes where the chestplate was.
+		context.runOnClient(com.juiceclient.ElytraSwap::press);
+		context.waitTicks(10);
+		check(server.computeOnServer(minecraftServer -> {
+			var player = minecraftServer.getPlayerList().getPlayers().getFirst();
+			return player.getItemBySlot(EquipmentSlot.CHEST).is(Items.DIAMOND_CHESTPLATE) && player.getInventory().getItem(10).is(Items.ELYTRA)
+					&& player.containerMenu.getCarried().isEmpty();
+		}), "The chestplate should go on, with the elytra where it was");
+		context.runOnClient(com.juiceclient.ElytraSwap::press);
+		context.waitTicks(10);
+		check(server.computeOnServer(minecraftServer -> {
+			var player = minecraftServer.getPlayerList().getPlayers().getFirst();
+			return player.getItemBySlot(EquipmentSlot.CHEST).is(Items.ELYTRA) && player.getInventory().getItem(10).is(Items.DIAMOND_CHESTPLATE);
+		}), "And back to the elytra");
+
+		// With no chestplate to put on, nothing changes.
+		server.runCommand("item replace entity @a inventory.1 with minecraft:air");
+		context.waitTicks(5);
+		context.runOnClient(com.juiceclient.ElytraSwap::press);
+		context.waitTicks(10);
+		check(context.computeOnClient(client -> client.player.getItemBySlot(EquipmentSlot.CHEST).is(Items.ELYTRA)), "With no chestplate, the elytra should stay on");
+
+		server.runCommand("clear @a");
+		server.runCommand("item replace entity @a armor.chest with minecraft:air");
+		server.runCommand("setblock 8 99 8 minecraft:air");
+		server.runCommand("gamemode spectator @a");
+		context.waitTicks(5);
+	}
+
+	private static void testZoom(ClientGameTestContext context, TestServerContext server) {
+		check(context.computeOnClient(client -> KeyMappingHelper.getBoundKeyOf(com.juiceclient.Zoom.key).getValue() == GLFW.GLFW_KEY_Z), "Zoom should be on Z");
+		server.runCommand("setblock 8 99 8 minecraft:barrier");
+		server.runCommand("tp @a 8.5 100 8.5 -90 0");
+		server.runCommand("gamemode survival @a");
+		server.runCommand("effect clear @a");
+		context.runOnClient(client -> client.player.getInventory().setSelectedSlot(0));
+		context.waitTicks(20);
+		float normal = context.computeOnClient(client -> client.gameRenderer.mainCamera().getFov());
+
+		context.getInput().holdKey(com.juiceclient.Zoom.key);
+		context.waitTicks(15);
+		check(context.computeOnClient(client -> com.juiceclient.Zoom.isZooming() && com.juiceclient.Zoom.level() == 4
+				&& Math.abs(client.gameRenderer.mainCamera().getFov() - normal / 4) < 0.5 && Math.abs(com.juiceclient.Zoom.sensitivity() - 0.25) < 0.01),
+				"Holding the key should zoom 4x, with the mouse slower to match, from " + normal);
+
+		// The wheel zooms in and out, and doesn't change the slot.
+		context.getInput().scroll(1);
+		context.waitTicks(15);
+		check(context.computeOnClient(client -> Math.abs(com.juiceclient.Zoom.level() - 5) < 0.001 && client.player.getInventory().getSelectedSlot() == 0
+				&& Math.abs(client.gameRenderer.mainCamera().getFov() - normal / 5) < 0.5), "Scrolling up should zoom in further, not change the slot");
+		context.getInput().scroll(-1);
+		context.getInput().scroll(-1);
+		context.waitTicks(2);
+		check(context.computeOnClient(client -> Math.abs(com.juiceclient.Zoom.level() - 3.2) < 0.001 && client.player.getInventory().getSelectedSlot() == 0),
+				"Scrolling down should zoom back out");
+
+		context.getInput().releaseKey(com.juiceclient.Zoom.key);
+		context.waitTicks(15);
+		String after = context.computeOnClient(client -> com.juiceclient.Zoom.isZooming() + ", factor " + com.juiceclient.Zoom.fovFactor(1F)
+				+ ", fov " + client.gameRenderer.mainCamera().getFov() + " of " + normal);
+		check(context.computeOnClient(client -> !com.juiceclient.Zoom.isZooming() && com.juiceclient.Zoom.fovFactor(1F) == 1F
+				&& Math.abs(client.gameRenderer.mainCamera().getFov() - normal) < 0.5), "Letting go should zoom back out: " + after);
+		context.getInput().scroll(-1);
+		context.waitTicks(2);
+		check(context.computeOnClient(client -> client.player.getInventory().getSelectedSlot() == 1), "Not zooming, the wheel should change the slot");
+
+		// Each press starts from the chosen zoom again.
+		context.getInput().holdKey(com.juiceclient.Zoom.key);
+		context.waitTicks(3);
+		check(context.computeOnClient(client -> com.juiceclient.Zoom.level() == 4), "A new press should start at the chosen zoom");
+		context.getInput().releaseKey(com.juiceclient.Zoom.key);
+		context.waitTicks(15);
+		server.runCommand("setblock 8 99 8 minecraft:air");
+		server.runCommand("gamemode spectator @a");
+		context.waitTicks(5);
+	}
+
+	private static void testSettingsKeys(ClientGameTestContext context) {
+		check(context.computeOnClient(client -> com.juiceclient.JuiceClientConfigScreen.modKeys(client.options).size() >= 8
+				&& com.juiceclient.JuiceClientConfigScreen.keyName(com.juiceclient.Zoom.key).equals("Zoom (hold)")), "The settings should list the mod's keys by name");
+		context.setScreen(() -> new JuiceClientConfigScreen(null));
+		context.waitTicks(3);
+		context.runOnClient(client -> ((JuiceClientConfigScreen) client.gui.screen()).jumpTo("options.juiceclient.section.keys"));
+		context.waitTicks(2);
+		context.takeScreenshot("juiceclient_settings_keys");
+
+		// The next key pressed is bound.
+		context.runOnClient(client -> ((JuiceClientConfigScreen) client.gui.screen()).startBinding(com.juiceclient.Zoom.key));
+		context.getInput().pressKey(GLFW.GLFW_KEY_J);
+		context.waitTicks(2);
+		check(context.computeOnClient(client -> KeyMappingHelper.getBoundKeyOf(com.juiceclient.Zoom.key).getValue() == GLFW.GLFW_KEY_J
+				&& ((JuiceClientConfigScreen) client.gui.screen()).bindingKey() == null), "Pressing J should bind Zoom to J");
+
+		// Escape unbinds it, without closing the settings.
+		context.runOnClient(client -> ((JuiceClientConfigScreen) client.gui.screen()).startBinding(com.juiceclient.Zoom.key));
+		context.getInput().pressKey(GLFW.GLFW_KEY_ESCAPE);
+		context.waitTicks(2);
+		check(context.computeOnClient(client -> com.juiceclient.Zoom.key.isUnbound() && client.gui.screen() instanceof JuiceClientConfigScreen),
+				"Escape should unbind the key and leave the settings open");
+
+		// A mouse button works too.
+		context.runOnClient(client -> ((JuiceClientConfigScreen) client.gui.screen()).startBinding(com.juiceclient.Zoom.key));
+		context.getInput().pressMouse(GLFW.GLFW_MOUSE_BUTTON_4);
+		context.waitTicks(2);
+		check(context.computeOnClient(client -> KeyMappingHelper.getBoundKeyOf(com.juiceclient.Zoom.key).getType() == InputConstants.Type.MOUSE
+				&& KeyMappingHelper.getBoundKeyOf(com.juiceclient.Zoom.key).getValue() == GLFW.GLFW_MOUSE_BUTTON_4), "A mouse button should bind too");
+
+		// It's saved with the game's keys, and searching finds it.
+		check(context.computeOnClient(client -> {
+			try {
+				return java.nio.file.Files.readString(client.gameDirectory.toPath().resolve("options.txt")).contains("key_key.juiceclient.zoom:key.mouse.4");
+			} catch (java.io.IOException e) {
+				return false;
+			}
+		}), "The new key should be saved to options.txt");
+		check(context.computeOnClient(client -> {
+			JuiceClientConfigScreen screen = (JuiceClientConfigScreen) client.gui.screen();
+			screen.applyFilter("elytra");
+			int rows = screen.shownRows();
+			screen.applyFilter("");
+			return rows >= 3;
+		}), "Searching should find the key rows too");
+
+		context.runOnClient(client -> {
+			com.juiceclient.Zoom.key.setKey(com.juiceclient.Zoom.key.getDefaultKey());
+			KeyMapping.resetMapping();
+			client.options.save();
+		});
+		context.setScreen(() -> null);
+	}
+
+	private static void testSoundMute(ClientGameTestContext context, TestServerContext server) {
+		net.minecraft.resources.Identifier bell = net.minecraft.sounds.SoundEvents.NOTE_BLOCK_BELL.value().location();
+		net.minecraft.resources.Identifier bigFall = net.minecraft.sounds.SoundEvents.PLAYER_BIG_FALL.location();
+		check(context.computeOnClient(client -> {
+			int before = com.juiceclient.SoundMute.mutedCount();
+			client.getSoundManager().play(net.minecraft.client.resources.sounds.SimpleSoundInstance.forUI(net.minecraft.sounds.SoundEvents.NOTE_BLOCK_BELL.value(), 1F));
+			return com.juiceclient.SoundMute.mutedCount() == before && com.juiceclient.SoundMute.lastHeard(bell) > 0;
+		}), "An unmuted sound should play, and be remembered as heard");
+
+		context.runOnClient(client -> JuiceClient.CONFIG.setSoundMuted(bell, true));
+		check(context.computeOnClient(client -> {
+			int before = com.juiceclient.SoundMute.mutedCount();
+			client.getSoundManager().play(net.minecraft.client.resources.sounds.SimpleSoundInstance.forUI(net.minecraft.sounds.SoundEvents.NOTE_BLOCK_BELL.value(), 1F));
+			return com.juiceclient.SoundMute.mutedCount() == before + 1;
+		}), "A muted sound shouldn't play");
+		context.runOnClient(client -> JuiceClient.CONFIG.setSoundMuted(bell, false));
+
+		// The thud of a big fall.
+		context.runOnClient(client -> JuiceClient.CONFIG.setSoundMuted(bigFall, true));
+		server.runCommand("setblock 8 99 8 minecraft:stone");
+		server.runCommand("gamemode survival @a");
+		server.runCommand("effect give @a minecraft:resistance 10 4 true");
+		boolean clutch = context.computeOnClient(client -> JuiceClient.CONFIG.autoClutch);
+		boolean totemFalls = context.computeOnClient(client -> JuiceClient.CONFIG.autoTotemFalls);
+		context.runOnClient(client -> {
+			JuiceClient.CONFIG.autoClutch = false;
+			JuiceClient.CONFIG.autoTotemFalls = false;
+		});
+		int mutedBefore = context.computeOnClient(client -> com.juiceclient.SoundMute.mutedCount());
+		server.runCommand("tp @a 8.5 112 8.5");
+		context.waitFor(client -> client.player.onGround() && client.player.getY() < 101, TIMEOUT_TICKS);
+		context.waitTicks(5);
+		check(context.computeOnClient(client -> com.juiceclient.SoundMute.lastHeard(bigFall) > 0 && com.juiceclient.SoundMute.mutedCount() > mutedBefore),
+				"The big fall sound should have been muted");
+
+		context.setScreen(() -> new com.juiceclient.SoundMuteScreen(null));
+		context.waitTicks(3);
+		context.takeScreenshot("juiceclient_muted_sounds");
+		context.setScreen(() -> null);
+		context.runOnClient(client -> {
+			JuiceClient.CONFIG.setSoundMuted(bigFall, false);
+			JuiceClient.CONFIG.autoClutch = clutch;
+			JuiceClient.CONFIG.autoTotemFalls = totemFalls;
+		});
+		server.runCommand("effect clear @a");
+		server.runCommand("setblock 8 99 8 minecraft:air");
+		server.runCommand("gamemode spectator @a");
+		context.waitTicks(5);
+	}
+
+	private static void testChatFilter(ClientGameTestContext context) {
+		context.runOnClient(client -> {
+			JuiceClient.CONFIG.chatFilterWords = "[ad], buy now";
+			JuiceClient.CONFIG.chatTimestamps = false;
+		});
+		check(context.computeOnClient(client -> {
+			var chat = client.gui.hud.getChat();
+			int hidden = com.juiceclient.ChatFilter.hidden();
+			chat.addClientSystemMessage(Component.literal("Hello"));
+			chat.addClientSystemMessage(Component.literal("[AD] Cheap stuff at spawn"));
+			chat.addClientSystemMessage(Component.literal("BUY NOW!"));
+			var messages = ((com.juiceclient.mixin.ChatComponentAccessor) chat).juiceclient$allMessages();
+			return com.juiceclient.ChatFilter.hidden() == hidden + 2 && messages.getFirst().content().getString().equals("Hello");
+		}), "Messages with a filtered word should be hidden, in any case");
+
+		check(context.computeOnClient(client -> {
+			var chat = client.gui.hud.getChat();
+			var messages = ((com.juiceclient.mixin.ChatComponentAccessor) chat).juiceclient$allMessages();
+			int before = messages.size();
+
+			for (int i = 0; i < 3; i++) {
+				chat.addClientSystemMessage(Component.literal("Spam"));
+			}
+
+			return messages.size() == before + 1 && messages.getFirst().content().getString().equals("Spam (x3)") && messages.get(1).content().getString().equals("Hello");
+		}), "A message repeated should show once, with a count");
+
+		check(context.computeOnClient(client -> {
+			var chat = client.gui.hud.getChat();
+			chat.addClientSystemMessage(Component.literal("Other"));
+			chat.addClientSystemMessage(Component.literal("Spam"));
+			var messages = ((com.juiceclient.mixin.ChatComponentAccessor) chat).juiceclient$allMessages();
+			return messages.getFirst().content().getString().equals("Spam") && messages.get(2).content().getString().equals("Spam (x3)");
+		}), "A repeat after something else starts a new count");
+
+		check(context.computeOnClient(client -> {
+			JuiceClient.CONFIG.chatTimestamps = true;
+			client.gui.hud.getChat().addClientSystemMessage(Component.literal("Timed"));
+			return com.juiceclient.ChatFilter.lastShown().getString().matches("\\[\\d\\d:\\d\\d\\] Timed");
+		}), "Timestamps should go before the message");
+
+		check(context.computeOnClient(client -> {
+			JuiceClient.CONFIG.chatTimestamps = false;
+			JuiceClient.CONFIG.chatFilter = false;
+			client.gui.hud.getChat().addClientSystemMessage(Component.literal("[AD] Shown now"));
+			var messages = ((com.juiceclient.mixin.ChatComponentAccessor) client.gui.hud.getChat()).juiceclient$allMessages();
+			return messages.getFirst().content().getString().equals("[AD] Shown now");
+		}), "With the filter off, nothing should be hidden");
+
+		context.runOnClient(client -> {
+			JuiceClient.CONFIG.chatFilter = true;
+			JuiceClient.CONFIG.chatFilterWords = "";
+		});
 	}
 
 	private static void testFallGuard(ClientGameTestContext context, TestServerContext server) {
@@ -2885,6 +3284,55 @@ public class JuiceClientGameTest implements FabricClientGameTest {
 		check(context.computeOnClient(client -> client.player.getInventory().isEmpty()), "Put All with the hotbar should empty the inventory");
 		context.runOnClient(client -> JuiceClient.CONFIG.putAllHotbar = false);
 		context.runOnClient(client -> client.player.closeContainer());
+		server.runCommand("setblock 10 100 8 minecraft:air");
+		server.runCommand("setblock 10 100 8 minecraft:chest");
+
+		// Partial stacks of the same thing are gathered with a double-click and moved as one stack.
+		server.runCommand("clear @a");
+		server.runCommand("item replace entity @a hotbar.0 with minecraft:iron_sword");
+		for (int slot : new int[] {1, 4, 9, 20, 22}) {
+			server.runCommand("item replace block 10 100 8 container." + slot + " with minecraft:cobblestone 5");
+		}
+		server.runCommand("item replace block 10 100 8 container.2 with minecraft:string 3");
+		context.waitTicks(5);
+		openChest(context, server);
+		int gathersBefore = context.computeOnClient(client -> TakeAll.gathers());
+		context.runOnClient(client -> TakeAll.start((net.minecraft.client.gui.screens.inventory.AbstractContainerScreen<?>) client.gui.screen()));
+		context.waitFor(client -> !TakeAll.isTaking(), TIMEOUT_TICKS);
+		context.waitTicks(5);
+		check(context.computeOnClient(client -> TakeAll.gathers()) == gathersBefore + 1, "The cobblestone should be gathered once, the lone string not");
+		check(context.computeOnClient(client -> {
+			var inventory = client.player.getInventory();
+			int stacks = 0;
+
+			for (int slot = 0; slot < 36; slot++) {
+				stacks += inventory.getItem(slot).is(Items.COBBLESTONE) ? 1 : 0;
+			}
+
+			return stacks == 1 && inventory.countItem(Items.COBBLESTONE) == 25 && inventory.countItem(Items.STRING) == 3 && inventory.getItem(0).is(Items.IRON_SWORD)
+					&& client.player.containerMenu.getCarried().isEmpty();
+		}), "The cobblestone should arrive as one stack of 25, with the string and nothing left on the cursor");
+		check(server.computeOnServer(minecraftServer -> {
+			var chest = (net.minecraft.world.Container) minecraftServer.overworld().getBlockEntity(new BlockPos(10, 100, 8));
+			var player = minecraftServer.getPlayerList().getPlayers().getFirst();
+			return chest.isEmpty() && player.getInventory().countItem(Items.COBBLESTONE) == 25;
+		}), "The chest should be empty and the cobblestone in the inventory, on the server");
+
+		// With some already in the inventory, a double-click would take from there too, so each stack is shift-clicked.
+		for (int slot : new int[] {1, 4}) {
+			server.runCommand("item replace block 10 100 8 container." + slot + " with minecraft:cobblestone 5");
+		}
+		context.waitTicks(5);
+		check(context.computeOnClient(client -> {
+			TakeAll.start((net.minecraft.client.gui.screens.inventory.AbstractContainerScreen<?>) client.gui.screen());
+			return !TakeAll.canGather(client.player.containerMenu, 1);
+		}), "With cobblestone in the inventory, the chest's shouldn't be gathered");
+		context.waitFor(client -> !TakeAll.isTaking(), TIMEOUT_TICKS);
+		context.waitTicks(5);
+		check(context.computeOnClient(client -> TakeAll.gathers() == gathersBefore + 1 && client.player.getInventory().countItem(Items.COBBLESTONE) == 35),
+				"The cobblestone should be shift-clicked over without gathering");
+		context.runOnClient(client -> client.player.closeContainer());
+		server.runCommand("clear @a");
 		server.runCommand("setblock 10 100 8 minecraft:air");
 		server.runCommand("setblock 10 100 8 minecraft:chest");
 
@@ -3856,18 +4304,18 @@ public class JuiceClientGameTest implements FabricClientGameTest {
 		context.runOnClient(client -> client.player.getInventory().setSelectedSlot(0));
 		context.waitTicks(5);
 
-		// Mouse button 4 throws a pearl, and the sword is back in hand straight after. Thrown at the feet, so that it
+		// The middle mouse button throws a pearl, and the sword is back in hand straight after. Thrown at the feet, so that it
 		// can't land somewhere and take the player off their platform.
 		server.runCommand("tp @a 8.5 100 8.5 -90 90");
 		context.waitTicks(5);
-		context.getInput().pressKey(InputConstants.Type.MOUSE.getOrCreate(GLFW.GLFW_MOUSE_BUTTON_4));
+		context.getInput().pressKey(InputConstants.Type.MOUSE.getOrCreate(GLFW.GLFW_MOUSE_BUTTON_MIDDLE));
 		context.waitTicks(5);
-		check(context.computeOnClient(client -> client.player.getInventory().getItem(2).getCount() == 15), "Mouse button 4 should throw an ender pearl");
+		check(context.computeOnClient(client -> client.player.getInventory().getItem(2).getCount() == 15), "The middle mouse button should throw an ender pearl");
 		check(context.computeOnClient(client -> client.player.getInventory().getSelectedSlot() == 0), "The sword should be back after the pearl");
 		check(server.computeOnServer(minecraftServer -> minecraftServer.getPlayerList().getPlayers().getFirst().getInventory().getSelectedSlot()) == 0, "The server should be back on the sword");
 
 		// Pearls cool down, so a second right after isn't thrown.
-		context.getInput().pressKey(InputConstants.Type.MOUSE.getOrCreate(GLFW.GLFW_MOUSE_BUTTON_4));
+		context.getInput().pressKey(InputConstants.Type.MOUSE.getOrCreate(GLFW.GLFW_MOUSE_BUTTON_MIDDLE));
 		context.waitTicks(5);
 		check(context.computeOnClient(client -> client.player.getInventory().getItem(2).getCount() == 15), "A pearl shouldn't be thrown while cooling down");
 
@@ -3881,9 +4329,13 @@ public class JuiceClientGameTest implements FabricClientGameTest {
 		check(server.computeOnServer(minecraftServer -> minecraftServer.getPlayerList().getPlayers().getFirst().getInventory().getSelectedSlot()) == 0, "The server should end up on the sword");
 		context.waitTicks(25);
 
+		// The middle mouse button is Pick Block too: outside creative, Quick Use has it alone, as picking a block would
+		// make the server reset the slot in hand mid-drink.
+		check(context.computeOnClient(client -> com.juiceclient.QuickUse.takesPickKey(client)), "Quick Use should take the Pick Block key in survival");
+
 		// A potion is drunk through, then the sword is back.
 		context.runOnClient(client -> JuiceClient.CONFIG.quickUseAction = QuickUseAction.POTION);
-		context.getInput().pressKey(InputConstants.Type.MOUSE.getOrCreate(GLFW.GLFW_MOUSE_BUTTON_4));
+		context.getInput().pressKey(InputConstants.Type.MOUSE.getOrCreate(GLFW.GLFW_MOUSE_BUTTON_MIDDLE));
 		context.waitFor(client -> client.player.getInventory().getItem(3).is(Items.GLASS_BOTTLE), TIMEOUT_TICKS);
 		context.waitTicks(5);
 		check(context.computeOnClient(client -> client.player.hasEffect(net.minecraft.world.effect.MobEffects.NIGHT_VISION)), "The potion should have been drunk");
@@ -3891,7 +4343,7 @@ public class JuiceClientGameTest implements FabricClientGameTest {
 
 		// An enchanted golden apple is eaten, though auto eat never would.
 		context.runOnClient(client -> JuiceClient.CONFIG.quickUseAction = QuickUseAction.ENCHANTED_APPLE);
-		context.getInput().pressKey(InputConstants.Type.MOUSE.getOrCreate(GLFW.GLFW_MOUSE_BUTTON_4));
+		context.getInput().pressKey(InputConstants.Type.MOUSE.getOrCreate(GLFW.GLFW_MOUSE_BUTTON_MIDDLE));
 		context.waitFor(client -> client.player.getInventory().getItem(4).getCount() == 3, TIMEOUT_TICKS);
 		context.waitTicks(5);
 		check(context.computeOnClient(client -> client.player.getAbsorptionAmount() > 0F), "The apple should have been eaten");
@@ -3899,7 +4351,7 @@ public class JuiceClientGameTest implements FabricClientGameTest {
 
 		// With none in the hotbar, nothing happens.
 		context.runOnClient(client -> JuiceClient.CONFIG.quickUseAction = QuickUseAction.POTION);
-		context.getInput().pressKey(InputConstants.Type.MOUSE.getOrCreate(GLFW.GLFW_MOUSE_BUTTON_4));
+		context.getInput().pressKey(InputConstants.Type.MOUSE.getOrCreate(GLFW.GLFW_MOUSE_BUTTON_MIDDLE));
 		context.waitTicks(5);
 		check(context.computeOnClient(client -> !HeldUse.isActive() && client.player.getInventory().getSelectedSlot() == 0), "Nothing should be used without a potion");
 
@@ -4292,40 +4744,72 @@ public class JuiceClientGameTest implements FabricClientGameTest {
 	}
 
 	private static void testToggleKey(ClientGameTestContext context) {
-		// L is also vanilla's Advancements key. Log what happens with that conflict, without failing on it.
-		context.getInput().pressKey(InputConstants.Type.KEYSYM.getOrCreate(GLFW.GLFW_KEY_L));
-		context.waitTicks(10);
-		boolean toggledWithConflict = context.computeOnClient(client -> !JuiceClient.CONFIG.enabled);
-		String screenWithConflict = context.computeOnClient(client -> String.valueOf(client.gui.screen()));
-		JuiceClient.LOGGER.info("L with default Advancements binding: toggled={}, screen={}", toggledWithConflict, screenWithConflict);
-		context.setScreen(() -> null);
-		context.runOnClient(client -> {
-			JuiceClient.CONFIG.enabled = true;
-			// Advancements unbound, so L belongs to this mod alone.
-			client.options.keyAdvancements.setKey(InputConstants.UNKNOWN);
-			KeyMapping.resetMapping();
-		});
-		context.waitTicks(5);
-
-		context.getInput().pressKey(InputConstants.Type.KEYSYM.getOrCreate(GLFW.GLFW_KEY_L));
+		// = turns the mod off and on.
+		context.getInput().pressKey(InputConstants.Type.KEYSYM.getOrCreate(GLFW.GLFW_KEY_EQUAL));
 		context.waitFor(client -> !JuiceClient.CONFIG.enabled, TIMEOUT_TICKS);
-		context.getInput().pressKey(InputConstants.Type.KEYSYM.getOrCreate(GLFW.GLFW_KEY_L));
+		context.getInput().pressKey(InputConstants.Type.KEYSYM.getOrCreate(GLFW.GLFW_KEY_EQUAL));
 		context.waitFor(client -> JuiceClient.CONFIG.enabled, TIMEOUT_TICKS);
 
-		// Open Settings starts unbound; once given a key, it opens the settings from the game.
-		check(context.computeOnClient(client -> settingsKey(client).isUnbound()), "Open Settings should start unbound");
+		// L opens the settings, even though the game's Advancements key is L too: the settings come first.
+		check(context.computeOnClient(client -> KeyMappingHelper.getBoundKeyOf(settingsKey(client)).getValue() == GLFW.GLFW_KEY_L
+				&& KeyMappingHelper.getBoundKeyOf(client.options.keyAdvancements).getValue() == GLFW.GLFW_KEY_L), "Open Settings and Advancements should both start on L");
+		context.getInput().pressKey(InputConstants.Type.KEYSYM.getOrCreate(GLFW.GLFW_KEY_L));
+		context.waitFor(client -> client.gui.screen() instanceof com.juiceclient.JuiceClientConfigScreen, TIMEOUT_TICKS);
+		context.setScreen(() -> null);
+		context.waitTicks(2);
+
+		// With Advancements given another key, L is the settings' alone; Advancements still opens on its own key.
 		context.runOnClient(client -> {
-			settingsKey(client).setKey(InputConstants.Type.KEYSYM.getOrCreate(GLFW.GLFW_KEY_F7));
+			client.options.keyAdvancements.setKey(InputConstants.Type.KEYSYM.getOrCreate(GLFW.GLFW_KEY_F8));
 			KeyMapping.resetMapping();
 		});
 		context.waitTicks(2);
-		context.getInput().pressKey(InputConstants.Type.KEYSYM.getOrCreate(GLFW.GLFW_KEY_F7));
+		context.getInput().pressKey(InputConstants.Type.KEYSYM.getOrCreate(GLFW.GLFW_KEY_L));
 		context.waitFor(client -> client.gui.screen() instanceof com.juiceclient.JuiceClientConfigScreen, TIMEOUT_TICKS);
 		context.setScreen(() -> null);
+		context.waitTicks(2);
+		context.getInput().pressKey(InputConstants.Type.KEYSYM.getOrCreate(GLFW.GLFW_KEY_F8));
+		context.waitFor(client -> client.gui.screen() instanceof net.minecraft.client.gui.screens.advancements.AdvancementsScreen, TIMEOUT_TICKS);
+		context.setScreen(() -> null);
 		context.runOnClient(client -> {
-			settingsKey(client).setKey(InputConstants.UNKNOWN);
+			client.options.keyAdvancements.setKey(client.options.keyAdvancements.getDefaultKey());
 			KeyMapping.resetMapping();
 		});
+
+		// The game saving its options copies the mod's keys aside.
+		check(context.computeOnClient(client -> {
+			client.options.save();
+
+			try (java.io.Reader reader = java.nio.file.Files.newBufferedReader(com.juiceclient.KeyBackup.file())) {
+				java.util.Properties keys = new java.util.Properties();
+				keys.load(reader);
+				return "key.keyboard.equal".equals(keys.getProperty("key.juiceclient.toggle")) && "key.keyboard.l".equals(keys.getProperty("key.juiceclient.openSettings"));
+			} catch (java.io.IOException e) {
+				return false;
+			}
+		}), "Saving the options should copy the mod's keys");
+
+		// Keys dropped from an options file, as the game does when the mod isn't loaded, are put back from the copy.
+		check(context.computeOnClient(client -> {
+			try {
+				java.nio.file.Path folder = java.nio.file.Files.createTempDirectory("juiceclient-keys");
+				java.nio.file.Path options = folder.resolve("options.txt");
+				java.nio.file.Path backup = folder.resolve("keys.properties");
+				java.nio.file.Files.write(backup, List.of("key.juiceclient.toggle=key.keyboard.equal", "key.juiceclient.freeLook=key.keyboard.r"));
+				java.nio.file.Files.write(options, List.of("version:4000", "key_key.jump:key.keyboard.space"));
+				int restored = com.juiceclient.KeyBackup.restoreIfDropped(options, backup);
+				List<String> lines = java.nio.file.Files.readAllLines(options);
+				boolean put = restored == 2 && lines.contains("key_key.juiceclient.toggle:key.keyboard.equal") && lines.contains("key_key.juiceclient.freeLook:key.keyboard.r")
+						&& lines.contains("key_key.jump:key.keyboard.space");
+				// Already there, they're left as they are.
+				java.nio.file.Files.write(options, List.of("key_key.juiceclient.toggle:key.keyboard.k"));
+				boolean kept = com.juiceclient.KeyBackup.restoreIfDropped(options, backup) == 0
+						&& java.nio.file.Files.readAllLines(options).equals(List.of("key_key.juiceclient.toggle:key.keyboard.k"));
+				return put && kept;
+			} catch (java.io.IOException e) {
+				return false;
+			}
+		}), "Dropped keys should be put back, and kept keys left alone");
 	}
 
 	private static KeyMapping settingsKey(Minecraft client) {
@@ -4759,7 +5243,8 @@ public class JuiceClientGameTest implements FabricClientGameTest {
 		config.sortButtons = false;
 		config.trajectories = false;
 		config.autoClutch = false;
-		check(SectionToggle.TOOLS.toggle(config) && config.smartTool && config.lavaGuard && config.fallGuard && config.hotbarFill && config.autoEat && config.takeAll && config.autoArmor && config.autoWeapon && config.sortButtons
+		config.elytraSwap = false;
+		check(SectionToggle.TOOLS.toggle(config) && config.elytraSwap && config.smartTool && config.lavaGuard && config.fallGuard && config.hotbarFill && config.autoEat && config.takeAll && config.autoArmor && config.autoWeapon && config.sortButtons
 				&& config.trajectories && config.autoDrop && config.antiDrop && config.autoClutch && config.autoGap, "Tools should all turn on");
 		SectionToggle.forgetAll();
 	}

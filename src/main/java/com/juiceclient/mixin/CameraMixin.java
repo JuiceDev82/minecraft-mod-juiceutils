@@ -6,6 +6,7 @@ import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
@@ -15,6 +16,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 
 import com.juiceclient.FreeLook;
+import com.juiceclient.Zoom;
 
 @Mixin(Camera.class)
 public abstract class CameraMixin {
@@ -43,6 +45,16 @@ public abstract class CameraMixin {
 			this.setPosition(FreeLook.position());
 			// Makes the game draw the player's own body.
 			this.detached = true;
+		}
+	}
+
+	// Zooming narrows the field of view; the hand, drawn with its own, stays as it is.
+	@Inject(method = "calculateFov", at = @At("RETURN"), cancellable = true)
+	private void juiceclient$zoom(float partialTicks, CallbackInfoReturnable<Float> cir) {
+		float factor = Zoom.fovFactor(partialTicks);
+
+		if (factor != 1F) {
+			cir.setReturnValue(cir.getReturnValueF() * factor);
 		}
 	}
 
