@@ -53,6 +53,10 @@ public final class JuiceClientConfig {
 	public static final int MAX_MOB_WARNING_DISTANCE = 32;
 	public static final int MIN_ENEMY_INFO_RANGE = 8;
 	public static final int MAX_ENEMY_INFO_RANGE = 64;
+	public static final int MIN_TRAP_ESP_RANGE = 16;
+	public static final int MAX_TRAP_ESP_RANGE = 128;
+	public static final int MIN_TRAP_ESP_DEPTH = 4;
+	public static final int MAX_TRAP_ESP_DEPTH = 40;
 	public static final int MIN_ZOOM_LEVEL = 2;
 	public static final int MAX_ZOOM_LEVEL = 50;
 	/** From when this mod was called Base Tracer. */
@@ -247,10 +251,21 @@ public final class JuiceClientConfig {
 	public boolean enemyInfoMobs = true;
 	/** Blocks from the camera that enemy info reaches. */
 	public int enemyInfoRange = 24;
+	/** Marks narrow holes with a long drop, such as fall traps, through walls. */
+	public boolean trapEsp = true;
+	/** Blocks from the player that Trap ESP looks. */
+	public int trapEspRange = 64;
+	/** How many blocks a hole must drop, at least, to be marked. */
+	public int trapEspDepth = 10;
+	public String trapEspColor = "FFFF5500";
 	/** The Elytra Swap key swaps an elytra and a chestplate. */
 	public boolean elytraSwap = true;
 	/** How many times closer the zoom key brings things at first. */
 	public int zoomLevel = 4;
+	public int saveAreaRadius = 32;
+	public int saveAreaBelow = 32;
+	public int saveAreaAbove = 32;
+	public boolean saveAreaFullHeight = false;
 	/** The mouse wheel zooms in and out while the zoom key is held. */
 	public boolean zoomScroll = true;
 	/** Zooming eases in and out rather than jumping. */
@@ -304,6 +319,7 @@ public final class JuiceClientConfig {
 	private transient int playerArgb;
 	private transient int itemArgb;
 	private transient int trajectoryArgb;
+	private transient int trapEspArgb;
 
 	public static JuiceClientConfig load(Path configDir) {
 		Path file = configDir.resolve(FILE_NAME);
@@ -477,8 +493,16 @@ public final class JuiceClientConfig {
 		config.enemyInfoPlayers = Boolean.parseBoolean(properties.getProperty("enemyInfoPlayers", String.valueOf(config.enemyInfoPlayers)));
 		config.enemyInfoMobs = Boolean.parseBoolean(properties.getProperty("enemyInfoMobs", String.valueOf(config.enemyInfoMobs)));
 		config.enemyInfoRange = Mth.clamp(readInt(properties, "enemyInfoRange", config.enemyInfoRange), MIN_ENEMY_INFO_RANGE, MAX_ENEMY_INFO_RANGE);
+		config.trapEsp = Boolean.parseBoolean(properties.getProperty("trapEsp", String.valueOf(config.trapEsp)));
+		config.trapEspRange = Mth.clamp(readInt(properties, "trapEspRange", config.trapEspRange), MIN_TRAP_ESP_RANGE, MAX_TRAP_ESP_RANGE);
+		config.trapEspDepth = Mth.clamp(readInt(properties, "trapEspDepth", config.trapEspDepth), MIN_TRAP_ESP_DEPTH, MAX_TRAP_ESP_DEPTH);
+		config.trapEspColor = properties.getProperty("trapEspColor", config.trapEspColor);
 		config.elytraSwap = Boolean.parseBoolean(properties.getProperty("elytraSwap", String.valueOf(config.elytraSwap)));
 		config.zoomLevel = Mth.clamp(readInt(properties, "zoomLevel", config.zoomLevel), MIN_ZOOM_LEVEL, MAX_ZOOM_LEVEL);
+		config.saveAreaRadius = Mth.clamp(readInt(properties, "saveAreaRadius", config.saveAreaRadius), 1, AreaSave.MAX_RADIUS);
+		config.saveAreaBelow = Mth.clamp(readInt(properties, "saveAreaBelow", config.saveAreaBelow), 0, AreaSave.MAX_HEIGHT);
+		config.saveAreaAbove = Mth.clamp(readInt(properties, "saveAreaAbove", config.saveAreaAbove), 0, AreaSave.MAX_HEIGHT);
+		config.saveAreaFullHeight = Boolean.parseBoolean(properties.getProperty("saveAreaFullHeight", String.valueOf(config.saveAreaFullHeight)));
 		config.zoomScroll = Boolean.parseBoolean(properties.getProperty("zoomScroll", String.valueOf(config.zoomScroll)));
 		config.zoomSmooth = Boolean.parseBoolean(properties.getProperty("zoomSmooth", String.valueOf(config.zoomSmooth)));
 		config.chatFilter = Boolean.parseBoolean(properties.getProperty("chatFilter", String.valueOf(config.chatFilter)));
@@ -758,8 +782,16 @@ public final class JuiceClientConfig {
 		properties.setProperty("enemyInfoPlayers", String.valueOf(this.enemyInfoPlayers));
 		properties.setProperty("enemyInfoMobs", String.valueOf(this.enemyInfoMobs));
 		properties.setProperty("enemyInfoRange", String.valueOf(this.enemyInfoRange));
+		properties.setProperty("trapEsp", String.valueOf(this.trapEsp));
+		properties.setProperty("trapEspRange", String.valueOf(this.trapEspRange));
+		properties.setProperty("trapEspDepth", String.valueOf(this.trapEspDepth));
+		properties.setProperty("trapEspColor", this.trapEspColor);
 		properties.setProperty("elytraSwap", String.valueOf(this.elytraSwap));
 		properties.setProperty("zoomLevel", String.valueOf(this.zoomLevel));
+		properties.setProperty("saveAreaRadius", String.valueOf(this.saveAreaRadius));
+		properties.setProperty("saveAreaBelow", String.valueOf(this.saveAreaBelow));
+		properties.setProperty("saveAreaAbove", String.valueOf(this.saveAreaAbove));
+		properties.setProperty("saveAreaFullHeight", String.valueOf(this.saveAreaFullHeight));
 		properties.setProperty("zoomScroll", String.valueOf(this.zoomScroll));
 		properties.setProperty("zoomSmooth", String.valueOf(this.zoomSmooth));
 		properties.setProperty("chatFilter", String.valueOf(this.chatFilter));
@@ -906,6 +938,11 @@ public final class JuiceClientConfig {
 		this.mobTracerArgb = parseColor(this.mobTracerColor, 0xFFFF0000);
 		this.itemArgb = parseColor(this.itemColor, 0xFFFFCC33);
 		this.trajectoryArgb = parseColor(this.trajectoryColor, 0xFFFFFFFF);
+		this.trapEspArgb = parseColor(this.trapEspColor, 0xFFFF5500);
+	}
+
+	public int trapEspArgb() {
+		return this.trapEspArgb;
 	}
 
 	public int trajectoryArgb() {

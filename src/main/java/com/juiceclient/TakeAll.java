@@ -121,6 +121,11 @@ public final class TakeAll {
 				continue;
 			}
 
+			// Auto Drop would only throw it straight back out.
+			if (!put && JuiceClient.CONFIG.autoDrop && JuiceClient.CONFIG.isAutoDropped(slot.getItem())) {
+				continue;
+			}
+
 			queue.addLast(slot.index);
 			region.add(slot.index);
 		}

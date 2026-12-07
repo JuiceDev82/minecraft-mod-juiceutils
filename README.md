@@ -26,6 +26,14 @@ Because the mod is client-only, it works on any server. The server doesn't need 
   and how long ago. The mark goes when they come back or you change world.
 - **Enemy Info:** shows above other players, and the mobs on your Mobs list, their health in hearts, with absorption in
   gold, and what they hold and wear, each item with its durability bar. Players and mobs can each be turned off.
+- **Trap ESP:** marks holes 1 to 3 blocks across that you could walk into and that drop straight down 10 blocks or
+  more, such as fall traps. The entrance must be closed in all round, as a hole dug in a floor, but further down the
+  drop can widen out, under a covered-over part or into a cave. The drop off a cliff or beside a bridge has nothing
+  round it, so it isn't marked. The opening is filled in orange and drawn through walls and trees, with how deep it is. Out in
+  the open it reaches 64 blocks, on any hill and under leaves; under a roof, as in the Nether or a cave, 40 blocks
+  around your own level. Water, cobwebs, powder snow or ladders in the drop, or slime at the bottom, make it safe, so
+  it isn't marked, unless another part of the hole still has a bad fall; lava at the bottom is marked. It's under Traps in the ESP section, where the range, depth and color can be
+  changed.
 - **Mob Tracers:** draws a red line, through walls, to every mob of the types you choose under Traced Mobs, up to the
   64 nearest. The list is separate from the outlined mobs, and the color can be changed.
 - **Items:** labels dropped items and outlines them along their shape, with the label in the outline color.
@@ -107,7 +115,7 @@ Because the mod is client-only, it works on any server. The server doesn't need 
 - **Quick Use:** one key throws an ender pearl, drinks a potion or eats an enchanted golden apple, then switches back to
   your previous item.
 - **Take All / Put All:** buttons on chests, barrels, shulker boxes, hoppers, dispensers and droppers to move everything
-  in or out. Put All can include the hotbar, and it can move only the items on your list or everything except them.
+  in or out. While Auto Drop is on, Take All leaves the items on its list. Put All can include the hotbar, and it can move only the items on your list or everything except them.
   Partial stacks of the same thing are gathered into one with a double-click first and moved as one stack, unless the
   other side has some of it too, since a double-click would take from there as well.
 - **Sort:** buttons on storage screens and in your inventory that sort by type, by most items or by value, joining
@@ -122,6 +130,15 @@ Because the mod is client-only, it works on any server. The server doesn't need 
 - **Mute Sounds:** pick sounds to silence under Muted Sounds, such as "Something fell", the thud of a big fall. Every
   sound in the game is listed by its subtitle and id, and the ones heard in the last two minutes come first, so the
   easiest way to find one is to hear it, then open the list.
+- **Saved Areas:** Save Area, in the settings or with `/savearea`, saves the blocks round you as vanilla structure
+  files: 32 blocks out each way and 32 below and above your feet by default, up to 96 out and any height, or the whole
+  height of the world with Full Height (`/savearea full`). A big area is read a batch at a time, with its progress over
+  the hotbar, and written away from the game, so the game keeps going. Signs, banners, item frames, paintings and armor
+  stands go in, and what's in every chest, barrel, shulker box or the like you've opened since joining; mobs don't.
+  Load Area, or `/loadarea`, places one back round you, where you stood when you saved it, in a single player world.
+  Each save is a folder in `juiceclient-areas` in the game folder, in pieces of up to 64 blocks each way, named by
+  where they start; each can be placed with `/place template` too, copied into a world's
+  `generated/minecraft/structure` folder.
 
 ## Default keys
 

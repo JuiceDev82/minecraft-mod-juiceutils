@@ -120,7 +120,7 @@ public class JuiceClientGameTest implements FabricClientGameTest {
 	private static final List<String> FILTER = java.util.Arrays.stream(System.getProperty("juiceclient.tests", "").split(","))
 			.map(word -> word.trim().toLowerCase(java.util.Locale.ROOT)).filter(word -> !word.isEmpty()).toList();
 	private static final Set<String> USED_FILTER_WORDS = new java.util.HashSet<>();
-	private static final List<String> WORLD_TESTS = List.of("AutoClutch", "BlockUpdates", "ChunkReload", "ExcludedBlocksScreen", "BaseRules", "RuleLabels", "HostileMobs", "EntityRules", "ModuleSplash", "XRay", "FullBright", "MobWarning", "PiglinWarning", "DroppedItems", "SmartTool", "LavaGuard", "FallGuard", "HotbarFill", "MobTracers", "AutoEat", "QuickUse", "AutoTotem", "AutoArmor", "AutoDrop", "AntiDrop", "AutoWeapon", "SettingsTransfer", "FoodResupply", "NameTags", "TakeAll", "Sort", "Trajectory", "BossBarStack", "ArmorStatus", "CustomRule", "BasePriority", "RuleScreens", "surveyStructures", "buildScene", "TracerModes", "ItemLabelDistance", "takeScreenshots", "takeBusynessScreenshot", "ToggleKey", "FreeLook", "LogoutSpots", "EnemyInfo", "ElytraSwap", "Zoom", "ChatFilter", "SettingsKeys", "SoundMute");
+	private static final List<String> WORLD_TESTS = List.of("AutoClutch", "BlockUpdates", "ChunkReload", "ExcludedBlocksScreen", "BaseRules", "RuleLabels", "HostileMobs", "EntityRules", "ModuleSplash", "XRay", "FullBright", "MobWarning", "PiglinWarning", "DroppedItems", "SmartTool", "LavaGuard", "FallGuard", "HotbarFill", "MobTracers", "AutoEat", "QuickUse", "AutoTotem", "AutoArmor", "AutoDrop", "AntiDrop", "AutoWeapon", "SettingsTransfer", "FoodResupply", "NameTags", "TakeAll", "Sort", "Trajectory", "BossBarStack", "ArmorStatus", "CustomRule", "BasePriority", "RuleScreens", "surveyStructures", "buildScene", "TracerModes", "ItemLabelDistance", "takeScreenshots", "takeBusynessScreenshot", "ToggleKey", "FreeLook", "LogoutSpots", "EnemyInfo", "ElytraSwap", "Zoom", "ChatFilter", "SettingsKeys", "SoundMute", "TrapEsp", "AreaSave");
 
 	private static boolean selected(String name) {
 		if (FILTER.isEmpty()) {
@@ -240,6 +240,8 @@ public class JuiceClientGameTest implements FabricClientGameTest {
 			run("ChatFilter", () -> testChatFilter(context));
 			run("SettingsKeys", () -> testSettingsKeys(context));
 			run("SoundMute", () -> testSoundMute(context, server));
+			run("TrapEsp", () -> testTrapEsp(context, server));
+			run("AreaSave", () -> testAreaSave(context, server));
 			run("ToggleKey", () -> testToggleKey(context));
 			run("FreeLook", () -> testFreeLook(context, server, connection));
 		}
@@ -670,6 +672,7 @@ public class JuiceClientGameTest implements FabricClientGameTest {
 		allOff.enemyInfo = false;
 		allOff.chatStack = false;
 		allOff.elytraSwap = false;
+		allOff.trapEsp = false;
 		List<String> none = context.computeOnClient(client -> splashText(ModuleSplash.groups(allOff, false)));
 		check(none.isEmpty(), "Splash should have no sections with everything off: " + none);
 
@@ -1568,12 +1571,18 @@ public class JuiceClientGameTest implements FabricClientGameTest {
 
 	private static void testFreeLook(ClientGameTestContext context, TestServerContext server, TestServerConnection connection) {
 		// Survival-style body on a floor, looking at the stone in front of its feet, with a light source nearby.
-		server.runCommand("gamemode creative @a");
-		server.runCommand("fill -72 99 -72 -56 99 -56 minecraft:stone");
-		server.runCommand("setblock -60 100 -62 minecraft:torch");
+		// There first, so that the area is loaded to build in, whichever test was last.
+		server.runCommand("gamemode spectator @a");
 		server.runCommand("tp @a -63.5 100 -63.5 0 60");
 		connection.waitForChunksDownload();
 		context.waitTicks(20);
+		server.runCommand("fill -72 99 -72 -56 99 -56 minecraft:stone");
+		server.runCommand("setblock -60 100 -62 minecraft:torch");
+		server.runCommand("gamemode creative @a");
+		server.runCommand("tp @a -63.5 100 -63.5 0 60");
+		context.waitTicks(20);
+		// Coming from far off, the floor can take a moment more to arrive: until it has, the look goes past it.
+		context.waitFor(client -> client.hitResult instanceof BlockHitResult hit && hit.getType() == net.minecraft.world.phys.HitResult.Type.BLOCK, TIMEOUT_TICKS);
 
 		Vec3 bodyPosition = context.computeOnClient(client -> client.player.position());
 		float bodyYaw = context.computeOnClient(client -> client.player.getYRot());
@@ -2517,6 +2526,239 @@ public class JuiceClientGameTest implements FabricClientGameTest {
 		context.waitTicks(5);
 	}
 
+	private static void testTrapEsp(ClientGameTestContext context, TestServerContext server) {
+		check(context.computeOnClient(client -> JuiceClient.CONFIG.trapEsp), "Trap ESP should start on");
+		int ox = 300;
+		int oz = 200;
+		// There first, so that the area is loaded to build in.
+		server.runCommand("gamemode spectator @a");
+		server.runCommand("tp @a " + (ox + 18.5) + " 82 " + (oz + 10.5) + " 0 0");
+		context.waitTicks(60);
+		// A flat stone floor, its top at 80, with nothing above it, so that only the holes dug here can be traps.
+		for (int y = 64; y <= 80; y += 9) {
+			server.runCommand("fill " + (ox - 10) + " " + y + " " + (oz - 15) + " " + (ox + 45) + " " + Math.min(y + 8, 80) + " " + (oz + 40) + " minecraft:stone");
+		}
+
+		for (int y = 81; y <= 160; y += 10) {
+			server.runCommand("fill " + (ox - 10) + " " + y + " " + (oz - 15) + " " + (ox + 45) + " " + (y + 9) + " " + (oz + 40) + " minecraft:air");
+		}
+
+		// Traps: 1x1 fifteen deep; 2x3 twelve deep; 1x1 under leaves; 1x1 with lava at the bottom.
+		server.runCommand("fill " + (ox + 5) + " 66 " + (oz + 5) + " " + (ox + 5) + " 80 " + (oz + 5) + " minecraft:air");
+		server.runCommand("fill " + (ox + 10) + " 69 " + (oz + 5) + " " + (ox + 11) + " 80 " + (oz + 7) + " minecraft:air");
+		server.runCommand("fill " + (ox + 32) + " 66 " + (oz + 5) + " " + (ox + 32) + " 79 " + (oz + 5) + " minecraft:air");
+		server.runCommand("setblock " + (ox + 32) + " 80 " + (oz + 5) + " minecraft:oak_leaves[persistent=true]");
+		server.runCommand("fill " + (ox + 12) + " 67 " + (oz + 15) + " " + (ox + 12) + " 80 " + (oz + 15) + " minecraft:air");
+		server.runCommand("setblock " + (ox + 12) + " 66 " + (oz + 15) + " minecraft:lava");
+		// Traps too: a 2x1 shaft with one side covered over, leaving a 1x1 entrance; a 1x1 that opens out into a cave below.
+		server.runCommand("fill " + ox + " 66 " + (oz + 12) + " " + (ox + 1) + " 80 " + (oz + 12) + " minecraft:air");
+		server.runCommand("setblock " + (ox + 1) + " 80 " + (oz + 12) + " minecraft:stone");
+		server.runCommand("fill " + (ox + 4) + " 66 " + (oz + 22) + " " + (ox + 8) + " 78 " + (oz + 26) + " minecraft:air");
+		server.runCommand("fill " + (ox + 6) + " 79 " + (oz + 24) + " " + (ox + 6) + " 80 " + (oz + 24) + " minecraft:air");
+		// And a 1x3 with water at the bottom of only its middle: falling into either end still hurts.
+		server.runCommand("fill " + (ox + 36) + " 67 " + (oz + 12) + " " + (ox + 36) + " 80 " + (oz + 14) + " minecraft:air");
+		server.runCommand("setblock " + (ox + 36) + " 66 " + (oz + 13) + " minecraft:water");
+		// Not traps: 3x3 six deep; a trench four long; water at the bottom; ladders down; a tall log beside flat ground.
+		server.runCommand("fill " + (ox + 15) + " 75 " + (oz + 5) + " " + (ox + 17) + " 80 " + (oz + 7) + " minecraft:air");
+		server.runCommand("fill " + (ox + 20) + " 66 " + (oz + 5) + " " + (ox + 23) + " 80 " + (oz + 5) + " minecraft:air");
+		server.runCommand("fill " + (ox + 26) + " 67 " + (oz + 5) + " " + (ox + 26) + " 80 " + (oz + 5) + " minecraft:air");
+		server.runCommand("setblock " + (ox + 26) + " 66 " + (oz + 5) + " minecraft:water");
+		server.runCommand("fill " + (ox + 29) + " 66 " + (oz + 5) + " " + (ox + 29) + " 80 " + (oz + 5) + " minecraft:ladder[facing=north]");
+		server.runCommand("fill " + (ox + 5) + " 81 " + (oz + 15) + " " + (ox + 5) + " 95 " + (oz + 15) + " minecraft:oak_log");
+		// Not a trap either: a hole in a bridge across a wide pit, with nothing round its drop, like the edge of a cliff.
+		server.runCommand("fill " + (ox + 25) + " 66 " + (oz + 20) + " " + (ox + 34) + " 80 " + (oz + 29) + " minecraft:air");
+		server.runCommand("fill " + (ox + 25) + " 80 " + (oz + 24) + " " + (ox + 34) + " 80 " + (oz + 24) + " minecraft:netherrack");
+		server.runCommand("setblock " + (ox + 29) + " 80 " + (oz + 24) + " minecraft:air");
+		// A tree between the camera and the holes, for the screenshot.
+		server.runCommand("fill " + (ox + 18) + " 81 " + (oz + 21) + " " + (ox + 18) + " 90 " + (oz + 21) + " minecraft:oak_log");
+		server.runCommand("fill " + (ox + 14) + " 86 " + (oz + 19) + " " + (ox + 22) + " 92 " + (oz + 23) + " minecraft:oak_leaves[persistent=true] keep");
+		server.runCommand("gamemode spectator @a");
+		server.runCommand("tp @a " + (ox + 18.5) + " 82 " + (oz + 10.5) + " 0 0");
+		context.waitTicks(60);
+
+		List<String> expected = List.of(
+				(ox + 5) + "," + (oz + 5) + "-" + (ox + 5) + "," + (oz + 5) + " 15",
+				(ox + 10) + "," + (oz + 5) + "-" + (ox + 11) + "," + (oz + 7) + " 12",
+				(ox + 12) + "," + (oz + 15) + "-" + (ox + 12) + "," + (oz + 15) + " 14",
+				(ox + 32) + "," + (oz + 5) + "-" + (ox + 32) + "," + (oz + 5) + " 15",
+				ox + "," + (oz + 12) + "-" + ox + "," + (oz + 12) + " 15",
+				(ox + 6) + "," + (oz + 24) + "-" + (ox + 6) + "," + (oz + 24) + " 15",
+				(ox + 36) + "," + (oz + 12) + "-" + (ox + 36) + "," + (oz + 14) + " 14");
+		java.util.function.IntFunction<List<String>> findAt = depth -> context.computeOnClient(client -> com.juiceclient.TrapEsp.find(client.level, ox + 18, 81, oz + 10, 20, depth).stream()
+				.map(trap -> trap.minX() + "," + trap.minZ() + "-" + trap.maxX() + "," + trap.maxZ() + " " + trap.depth())
+				.sorted().toList());
+		List<String> found = findAt.apply(10);
+		check(found.equals(expected.stream().sorted().toList()), "Trap ESP should find just the traps, but found " + found);
+
+		// /trapdump saves the blocks round the player, with the traps found.
+		List<String> dump = context.computeOnClient(client -> {
+			try {
+				return java.nio.file.Files.readAllLines(com.juiceclient.TrapDump.dump(client));
+			} catch (java.io.IOException e) {
+				throw new RuntimeException(e);
+			}
+		});
+		check(dump.getFirst().startsWith("player ") && dump.stream().anyMatch(line -> line.startsWith((ox + 12) + " " + (oz + 15) + " ") && line.contains("minecraft:lava"))
+				&& dump.stream().anyMatch(line -> line.startsWith("trap ")), "The dump should have the lava hole's column and the traps: " + dump.subList(0, Math.min(3, dump.size())));
+
+		// A deeper minimum leaves out the twelve deep one.
+		int deeper = findAt.apply(13).size();
+		check(deeper == 6, "At 13 deep, six traps should be left, not " + deeper);
+
+		// Under a roof, as in the Nether, the heights the game keeps are the roof's; the floor at the player's level is used.
+		server.runCommand("fill " + (ox - 10) + " 100 " + (oz - 15) + " " + (ox + 45) + " 100 " + (oz + 40) + " minecraft:netherrack");
+		context.waitTicks(10);
+		List<String> roofed = findAt.apply(10);
+		// The hole under leaves can be walked over, so it's only marked from the open sky.
+		List<String> underRoof = expected.stream().filter(trap -> !trap.startsWith((ox + 32) + ",")).sorted().toList();
+		check(roofed.equals(underRoof), "Under a roof, Trap ESP should find just the traps you can walk into, but found " + roofed);
+		long nanos = context.computeOnClient(client -> {
+			long start = System.nanoTime();
+
+			for (int i = 0; i < 10; i++) {
+				com.juiceclient.TrapEsp.find(client.level, ox + 18, 81, oz + 10, 64, 10);
+			}
+
+			return (System.nanoTime() - start) / 10;
+		});
+		System.out.println("Trap ESP scan at range 64 under a roof took " + nanos / 1000 + " us");
+		server.runCommand("fill " + (ox - 10) + " 100 " + (oz - 15) + " " + (ox + 45) + " 100 " + (oz + 40) + " minecraft:air");
+		context.waitTicks(10);
+
+		// Filling the 1x1 in takes it away, and the renderer shows the rest.
+		server.runCommand("fill " + (ox + 5) + " 66 " + (oz + 5) + " " + (ox + 5) + " 80 " + (oz + 5) + " minecraft:stone");
+		context.waitTicks(5);
+		context.runOnClient(client -> JuiceClient.TRAP_ESP.rescan());
+		// Read a few rows a tick, a scan takes about half a second.
+		context.waitTicks(15);
+		int shown = context.computeOnClient(client -> JuiceClient.TRAP_ESP.traps().size());
+		check(shown == 6, "With the 1x1 filled in, six traps should be shown, not " + shown);
+
+		// From behind the tree: the holes should show through it.
+		server.runCommand("tp @a " + (ox + 18.5) + " 87 " + (oz + 30.5) + " 180 25");
+		context.waitTicks(20);
+		int drawn = context.computeOnClient(client -> JuiceClient.RENDERER.traps().size());
+		check(drawn == 6, "The renderer should draw the six traps from further off, not " + drawn);
+		context.takeScreenshot("juiceclient_trap_esp");
+
+		// Put back: no lava, leaves, logs or ladders left for later tests to come across.
+		for (int y = 64; y <= 80; y += 9) {
+			server.runCommand("fill " + (ox - 10) + " " + y + " " + (oz - 15) + " " + (ox + 45) + " " + Math.min(y + 8, 80) + " " + (oz + 40) + " minecraft:stone");
+		}
+
+		server.runCommand("fill " + (ox - 10) + " 81 " + (oz - 15) + " " + (ox + 45) + " 95 " + (oz + 40) + " minecraft:air");
+		context.waitTicks(5);
+	}
+
+	private static void testAreaSave(ClientGameTestContext context, TestServerContext server) {
+		int ox = 600;
+		int oz = 600;
+		server.runCommand("gamemode spectator @a");
+		server.runCommand("tp @a " + (ox + 0.5) + " 101 " + (oz + 0.5) + " 0 30");
+		context.waitTicks(60);
+		// A platform with a chest, a double chest, a sign, an item frame with a diamond in it, and a zombie.
+		server.runCommand("fill " + (ox - 5) + " 100 " + (oz - 5) + " " + (ox + 5) + " 100 " + (oz + 5) + " minecraft:stone");
+		server.runCommand("fill " + (ox - 5) + " 101 " + (oz - 5) + " " + (ox + 5) + " 106 " + (oz + 5) + " minecraft:air");
+		server.runCommand("setblock " + ox + " 101 " + (oz + 2) + " minecraft:chest[facing=north]");
+		server.runCommand("setblock " + (ox + 2) + " 101 " + (oz + 2) + " minecraft:chest[facing=north,type=left]");
+		server.runCommand("setblock " + (ox + 3) + " 101 " + (oz + 2) + " minecraft:chest[facing=north,type=right]");
+		server.runCommand("item replace block " + ox + " 101 " + (oz + 2) + " container.4 with minecraft:diamond 7");
+		server.runCommand("item replace block " + (ox + 2) + " 101 " + (oz + 2) + " container.0 with minecraft:emerald 3");
+		server.runCommand("item replace block " + (ox + 3) + " 101 " + (oz + 2) + " container.0 with minecraft:gold_ingot 5");
+		server.runCommand("setblock " + (ox - 2) + " 101 " + (oz + 2) + " minecraft:oak_sign{front_text:{messages:[\"Juice\",\"\",\"\",\"\"]}}");
+		server.runCommand("setblock " + (ox - 3) + " 102 " + (oz + 3) + " minecraft:stone");
+		server.runCommand("summon minecraft:item_frame " + (ox - 3) + " 102 " + (oz + 2) + " {Facing:2,Item:{id:\"minecraft:diamond\",count:1}}");
+		server.runCommand("summon minecraft:zombie " + (ox + 3) + " 101 " + (oz - 3) + " {NoAI:1b}");
+		server.runCommand("gamemode survival @a");
+		server.runCommand("tp @a " + (ox + 0.5) + " 101 " + (oz + 0.5) + " 0 30");
+		context.waitTicks(20);
+
+		// Opening each chest by clicking it remembers what's in it; the double chest's halves each get theirs.
+		for (int[] chest : new int[][] {{ox, oz + 2}, {ox + 2, oz + 2}}) {
+			context.runOnClient(client -> client.gameMode.useItemOn(client.player, net.minecraft.world.InteractionHand.MAIN_HAND,
+					new net.minecraft.world.phys.BlockHitResult(new net.minecraft.world.phys.Vec3(chest[0] + 0.5, 101.5, chest[1]), net.minecraft.core.Direction.NORTH,
+							new BlockPos(chest[0], 101, chest[1]), false)));
+			context.waitFor(client -> client.gui.screen() instanceof net.minecraft.client.gui.screens.inventory.ContainerScreen, TIMEOUT_TICKS);
+			context.waitTicks(3);
+			context.runOnClient(client -> client.player.closeContainer());
+			context.waitTicks(2);
+		}
+
+		check(context.computeOnClient(client -> {
+			var single = com.juiceclient.AreaSave.remembered(new BlockPos(ox, 101, oz + 2));
+			var left = com.juiceclient.AreaSave.remembered(new BlockPos(ox + 2, 101, oz + 2));
+			var right = com.juiceclient.AreaSave.remembered(new BlockPos(ox + 3, 101, oz + 2));
+			return single != null && single.get(4).is(Items.DIAMOND) && left != null && left.getFirst().is(Items.EMERALD) && right != null && right.getFirst().is(Items.GOLD_INGOT);
+		}), "Opening the chests should remember what's in them, each half of the double chest its own");
+
+		// Saved: blocks, the sign's text, the item frame and the chests' contents, but not the zombie.
+		// In pieces of 8, so that the area is split in four, read over ticks and written away from the game.
+		context.runOnClient(client -> {
+			com.juiceclient.AreaSave.pieceSize = 8;
+			com.juiceclient.AreaSave.start(client, 6, 1, 6, false);
+		});
+		context.waitFor(client -> !com.juiceclient.AreaSave.isSaving(), TIMEOUT_TICKS);
+		com.juiceclient.AreaSave.Saved saved = context.computeOnClient(client -> com.juiceclient.AreaSave.lastSaved());
+		check(saved != null && saved.blocks() == 13 * 13 * 8 && saved.pieces() == 4 && saved.entities() == 1 && saved.containers() == 3,
+				"The area should have 13x13x8 blocks in four pieces, the item frame and three chests' contents: " + saved);
+		StringBuilder allPieces = new StringBuilder();
+
+		try (var files = java.nio.file.Files.list(saved.folder())) {
+			for (java.nio.file.Path file : files.toList()) {
+				allPieces.append(net.minecraft.nbt.NbtIo.readCompressed(file, net.minecraft.nbt.NbtAccounter.unlimitedHeap()));
+			}
+		} catch (java.io.IOException e) {
+			throw new RuntimeException(e);
+		}
+
+		String text = allPieces.toString();
+		check(text.contains("minecraft:item_frame") && !text.contains("minecraft:zombie") && text.contains("Juice") && text.contains("minecraft:gold_ingot"),
+				"The file should have the item frame, the sign's text and the chests' contents, but no zombie");
+
+		// Cleared, then placed back round the player, where they stood.
+		server.runCommand("fill " + (ox - 5) + " 101 " + (oz - 5) + " " + (ox + 5) + " 106 " + (oz + 5) + " minecraft:air");
+		server.runCommand("kill @e[type=minecraft:item_frame]");
+		server.runCommand("kill @e[type=minecraft:zombie]");
+		context.waitTicks(5);
+		check(context.computeOnClient(client -> client.gui.screen() == null), "No screen should be open");
+		context.runOnClient(client -> client.gui.setScreen(new com.juiceclient.JuiceClientConfigScreen(null)));
+		context.waitTicks(2);
+		context.runOnClient(client -> client.gui.setScreen(new com.juiceclient.AreaListScreen(client.gui.screen())));
+		context.waitTicks(2);
+		context.takeScreenshot("juiceclient_saved_areas");
+		context.runOnClient(client -> client.gui.setScreen(null));
+		net.minecraft.network.chat.Component result = context.computeOnClient(client -> com.juiceclient.AreaSave.load(client, saved.folder()));
+		context.waitTicks(10);
+		String placed = server.computeOnServer(minecraftServer -> {
+			var level = minecraftServer.overworld();
+			var chest = (net.minecraft.world.Container) level.getBlockEntity(new BlockPos(ox, 101, oz + 2));
+			var right = (net.minecraft.world.Container) level.getBlockEntity(new BlockPos(ox + 3, 101, oz + 2));
+			var sign = (net.minecraft.world.level.block.entity.SignBlockEntity) level.getBlockEntity(new BlockPos(ox - 2, 101, oz + 2));
+			var frames = level.getEntitiesOfClass(net.minecraft.world.entity.decoration.ItemFrame.class, new net.minecraft.world.phys.AABB(new BlockPos(ox - 5, 100, oz - 5)).inflate(12));
+			var zombies = level.getEntitiesOfClass(net.minecraft.world.entity.monster.zombie.Zombie.class, new net.minecraft.world.phys.AABB(new BlockPos(ox - 5, 100, oz - 5)).inflate(12), net.minecraft.world.entity.Entity::isAlive);
+			return (chest == null ? "no chest" : chest.getItem(4).toString()) + ", " + (right == null ? "no right" : right.getItem(0).toString()) + ", "
+					+ (sign == null ? "no sign" : sign.getFrontText().getMessage(0, false).getString()) + ", frames " + frames.stream().map(frame -> frame.getItem().toString()).toList()
+					+ ", zombies " + zombies.size();
+		});
+		check(placed.equals("7 minecraft:diamond, 5 minecraft:gold_ingot, Juice, frames [1 minecraft:diamond], zombies 0"),
+				"Loading should put back the chests with their contents, the sign and the item frame, and no zombie: " + result.getString() + ": " + placed);
+
+		// The whole height of the world, when chosen.
+		context.runOnClient(client -> com.juiceclient.AreaSave.start(client, 2, 0, 0, true));
+		context.waitFor(client -> !com.juiceclient.AreaSave.isSaving(), TIMEOUT_TICKS);
+		com.juiceclient.AreaSave.Saved tall = context.computeOnClient(client -> com.juiceclient.AreaSave.lastSaved());
+		int height = context.computeOnClient(client -> client.level.getHeight());
+		check(tall != null && tall.blocks() == 5 * 5 * height && tall.pieces() == (height + 7) / 8, "Full height should save the whole " + height + " blocks: " + tall);
+		context.runOnClient(client -> com.juiceclient.AreaSave.pieceSize = com.juiceclient.AreaSave.PIECE);
+
+		// Put back.
+		server.runCommand("fill " + (ox - 5) + " 100 " + (oz - 5) + " " + (ox + 5) + " 106 " + (oz + 5) + " minecraft:air");
+		server.runCommand("kill @e[type=minecraft:item_frame]");
+		server.runCommand("gamemode spectator @a");
+		server.runCommand("tp @a 8.5 100 8.5 -90 0");
+		context.waitTicks(5);
+	}
+
 	private static void testZoom(ClientGameTestContext context, TestServerContext server) {
 		check(context.computeOnClient(client -> KeyMappingHelper.getBoundKeyOf(com.juiceclient.Zoom.key).getValue() == GLFW.GLFW_KEY_Z), "Zoom should be on Z");
 		server.runCommand("setblock 8 99 8 minecraft:barrier");
@@ -3332,6 +3574,42 @@ public class JuiceClientGameTest implements FabricClientGameTest {
 		check(context.computeOnClient(client -> TakeAll.gathers() == gathersBefore + 1 && client.player.getInventory().countItem(Items.COBBLESTONE) == 35),
 				"The cobblestone should be shift-clicked over without gathering");
 		context.runOnClient(client -> client.player.closeContainer());
+		server.runCommand("clear @a");
+		server.runCommand("setblock 10 100 8 minecraft:air");
+		server.runCommand("setblock 10 100 8 minecraft:chest");
+
+		// With Auto Drop on, Take All leaves the things on its list; with it off, they come too.
+		server.runCommand("item replace block 10 100 8 container.0 with minecraft:diamond 64");
+		server.runCommand("item replace block 10 100 8 container.3 with minecraft:rotten_flesh 20");
+		server.runCommand("item replace block 10 100 8 container.7 with minecraft:rotten_flesh 12");
+		context.waitTicks(5);
+		openChest(context, server);
+		context.runOnClient(client -> {
+			JuiceClient.CONFIG.autoDrop = true;
+			JuiceClient.CONFIG.setAutoDropItem(Items.ROTTEN_FLESH, true);
+			TakeAll.start((net.minecraft.client.gui.screens.inventory.AbstractContainerScreen<?>) client.gui.screen());
+		});
+		context.waitFor(client -> !TakeAll.isTaking(), TIMEOUT_TICKS);
+		context.waitTicks(5);
+		check(context.computeOnClient(client -> client.player.getInventory().countItem(Items.DIAMOND) == 64
+				&& client.player.getInventory().countItem(Items.ROTTEN_FLESH) == 0), "Take All should leave the auto-dropped rotten flesh");
+		check(server.computeOnServer(minecraftServer -> {
+			var chest = (net.minecraft.world.Container) minecraftServer.overworld().getBlockEntity(new BlockPos(10, 100, 8));
+			return chest.countItem(Items.ROTTEN_FLESH) == 32 && chest.countItem(Items.DIAMOND) == 0;
+		}), "The rotten flesh should still be in the chest, on the server");
+		context.runOnClient(client -> {
+			JuiceClient.CONFIG.autoDrop = false;
+			TakeAll.start((net.minecraft.client.gui.screens.inventory.AbstractContainerScreen<?>) client.gui.screen());
+		});
+		context.waitFor(client -> !TakeAll.isTaking(), TIMEOUT_TICKS);
+		context.waitTicks(5);
+		check(context.computeOnClient(client -> client.player.getInventory().countItem(Items.ROTTEN_FLESH) == 32),
+				"With Auto Drop off, Take All should take the rotten flesh too");
+		context.runOnClient(client -> {
+			client.player.closeContainer();
+			JuiceClient.CONFIG.autoDrop = true;
+			JuiceClient.CONFIG.clearAutoDropItems();
+		});
 		server.runCommand("clear @a");
 		server.runCommand("setblock 10 100 8 minecraft:air");
 		server.runCommand("setblock 10 100 8 minecraft:chest");
@@ -4848,7 +5126,7 @@ public class JuiceClientGameTest implements FabricClientGameTest {
 		context.takeScreenshot("juiceclient_settings");
 
 		// clickScreenButton can't reach widgets nested in an options list, so click the Enabled button directly.
-		context.getInput().setCursorPos(265, 171);
+		context.getInput().setCursorPos(265, 207);
 		context.getInput().pressMouse(GLFW.GLFW_MOUSE_BUTTON_LEFT);
 		context.waitFor(client -> !JuiceClient.CONFIG.enabled, TIMEOUT_TICKS);
 

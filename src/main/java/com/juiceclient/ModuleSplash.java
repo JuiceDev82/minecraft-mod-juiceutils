@@ -110,6 +110,7 @@ public final class ModuleSplash {
 		addIf(mobs, config.showPlayers, Component.translatable(config.showPlayerTracers ? "options.juiceclient.splash.playersAndTracers" : "options.juiceclient.showPlayers"));
 		addIf(mobs, config.playerAlerts, Component.translatable("options.juiceclient.playerAlerts"));
 		addIf(mobs, config.logoutSpots, Component.translatable("options.juiceclient.logoutSpots"));
+		addIf(mobs, config.trapEsp, Component.translatable("options.juiceclient.trapEsp"));
 		addIf(mobs, config.enemyInfo && (config.enemyInfoPlayers || config.enemyInfoMobs), Component.translatable("options.juiceclient.enemyInfo"));
 		addGroup(groups, "mobs", mobs, ChatFormatting.GREEN);
 

@@ -45,7 +45,7 @@ public class JuiceClientConfigScreen extends OptionsSubScreen {
 	private static final int SEARCH_BOX_HEIGHT = 15;
 	/** The sections, in order, for the index of buttons that jump to them. */
 	private static final List<String> SECTIONS = List.of("bases", "tracers", "labels", "mobs", "items", "players", "enemyInfo", "xray", "nameTags", "tools",
-			"appearance", "freeLook", "zoom", "chat", "sounds", "keys").stream().map(id -> "options.juiceclient.section." + id).toList();
+			"appearance", "freeLook", "zoom", "chat", "sounds", "areas", "keys").stream().map(id -> "options.juiceclient.section." + id).toList();
 	private static final int INDEX_BUTTON_HEIGHT = 14;
 	private static final int INDEX_BUTTON_PADDING = 10;
 	private static final int INDEX_SPACING = 2;
@@ -99,7 +99,7 @@ public class JuiceClientConfigScreen extends OptionsSubScreen {
 		int rows = 0;
 
 		for (String key : SECTIONS) {
-			Component name = Component.translatable(key.equals("options.juiceclient.section.bases") ? key + ".short" : key);
+			Component name = Component.translatable(net.minecraft.locale.Language.getInstance().has(key + ".short") ? key + ".short" : key);
 			int width = this.font.width(name) + INDEX_BUTTON_PADDING;
 
 			if (row == null || rowWidth + INDEX_SPACING + width > maxWidth) {
@@ -304,6 +304,32 @@ public class JuiceClientConfigScreen extends OptionsSubScreen {
 				Component.translatable("options.juiceclient.rules"),
 				button -> this.minecraft.gui.setScreen(new JuiceClientRulesScreen(this))
 		).build());
+
+		this.addSubsection("options.juiceclient.subsection.traps");
+		this.list.addSmall(
+				OptionInstance.createBoolean("options.juiceclient.trapEsp",
+						OptionInstance.cachedConstantTooltip(Component.translatable("options.juiceclient.trapEsp.tooltip")), config.trapEsp,
+						value -> config.trapEsp = value),
+				new OptionInstance<>(
+						"options.juiceclient.trapEspRange",
+						OptionInstance.noTooltip(),
+						(caption, value) -> Options.genericValueLabel(caption, Component.translatable("options.juiceclient.blocks", value)),
+						new OptionInstance.IntRange(JuiceClientConfig.MIN_TRAP_ESP_RANGE, JuiceClientConfig.MAX_TRAP_ESP_RANGE, true),
+						Mth.clamp(config.trapEspRange, JuiceClientConfig.MIN_TRAP_ESP_RANGE, JuiceClientConfig.MAX_TRAP_ESP_RANGE),
+						value -> config.trapEspRange = value
+				)
+		);
+		this.list.addSmall(
+				new OptionInstance<>(
+						"options.juiceclient.trapEspDepth",
+						OptionInstance.cachedConstantTooltip(Component.translatable("options.juiceclient.trapEspDepth.tooltip")),
+						(caption, value) -> Options.genericValueLabel(caption, Component.translatable("options.juiceclient.blocks", value)),
+						new OptionInstance.IntRange(JuiceClientConfig.MIN_TRAP_ESP_DEPTH, JuiceClientConfig.MAX_TRAP_ESP_DEPTH, true),
+						Mth.clamp(config.trapEspDepth, JuiceClientConfig.MIN_TRAP_ESP_DEPTH, JuiceClientConfig.MAX_TRAP_ESP_DEPTH),
+						value -> config.trapEspDepth = value
+				)
+		);
+		addColorField(this.list, this.font, "options.juiceclient.trapEspColor", config.trapEspColor, value -> config.trapEspColor = value);
 
 		this.addSection("options.juiceclient.section.tracers");
 		this.list.addBig(OptionInstance.createBoolean("options.juiceclient.showTracers", config.showTracers, value -> config.showTracers = value));
@@ -774,6 +800,45 @@ public class JuiceClientConfigScreen extends OptionsSubScreen {
 				).tooltip(Tooltip.create(Component.translatable("options.juiceclient.mutedSounds.tooltip"))).build()
 		);
 
+		this.addSection("options.juiceclient.section.areas");
+		this.list.addBig(new OptionInstance<>(
+				"options.juiceclient.saveAreaRadius",
+				OptionInstance.cachedConstantTooltip(Component.translatable("options.juiceclient.saveAreaRadius.tooltip")),
+				(caption, value) -> Options.genericValueLabel(caption, Component.translatable("options.juiceclient.blocks", value)),
+				new OptionInstance.IntRange(1, AreaSave.MAX_RADIUS, true),
+				Mth.clamp(config.saveAreaRadius, 1, AreaSave.MAX_RADIUS),
+				value -> config.saveAreaRadius = value
+		));
+		this.list.addSmall(
+				new OptionInstance<>(
+						"options.juiceclient.saveAreaBelow",
+						OptionInstance.noTooltip(),
+						(caption, value) -> Options.genericValueLabel(caption, Component.translatable("options.juiceclient.blocks", value)),
+						new OptionInstance.IntRange(0, AreaSave.MAX_HEIGHT, true),
+						Mth.clamp(config.saveAreaBelow, 0, AreaSave.MAX_HEIGHT),
+						value -> config.saveAreaBelow = value
+				).createButton(this.minecraft.options),
+				new OptionInstance<>(
+						"options.juiceclient.saveAreaAbove",
+						OptionInstance.noTooltip(),
+						(caption, value) -> Options.genericValueLabel(caption, Component.translatable("options.juiceclient.blocks", value)),
+						new OptionInstance.IntRange(0, AreaSave.MAX_HEIGHT, true),
+						Mth.clamp(config.saveAreaAbove, 0, AreaSave.MAX_HEIGHT),
+						value -> config.saveAreaAbove = value
+				).createButton(this.minecraft.options)
+		);
+		this.list.addBig(OptionInstance.createBoolean("options.juiceclient.saveAreaFullHeight",
+				OptionInstance.cachedConstantTooltip(Component.translatable("options.juiceclient.saveAreaFullHeight.tooltip")), config.saveAreaFullHeight,
+				value -> config.saveAreaFullHeight = value));
+		Button saveArea = Button.builder(Component.translatable("options.juiceclient.saveArea"), button -> this.saveArea())
+				.tooltip(Tooltip.create(Component.translatable("options.juiceclient.saveArea.tooltip"))).build();
+		saveArea.active = this.minecraft.level != null;
+		this.list.addSmall(
+				saveArea,
+				Button.builder(Component.translatable("options.juiceclient.loadArea"), button -> this.minecraft.gui.setScreen(new AreaListScreen(this)))
+						.tooltip(Tooltip.create(Component.translatable("options.juiceclient.loadArea.tooltip"))).build()
+		);
+
 		this.addSection("options.juiceclient.section.keys");
 
 		for (KeyMapping mapping : modKeys(this.minecraft.options)) {
@@ -942,6 +1007,14 @@ public class JuiceClientConfigScreen extends OptionsSubScreen {
 
 		list.addHeader(label);
 		list.addSmall(box, new ColorSwatchWidget(150, 20, label, box::getValue));
+	}
+
+	private void saveArea() {
+		JuiceClientConfig config = JuiceClient.CONFIG;
+		config.save();
+		Component started = AreaSave.start(this.minecraft, config.saveAreaRadius, config.saveAreaBelow, config.saveAreaAbove, config.saveAreaFullHeight);
+		net.minecraft.client.gui.components.toasts.SystemToast.addOrUpdate(this.minecraft.gui.toastManager(),
+				net.minecraft.client.gui.components.toasts.SystemToast.SystemToastId.PERIODIC_NOTIFICATION, Component.translatable("options.juiceclient.saveArea"), started);
 	}
 
 	private void exportSettings() {

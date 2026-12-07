@@ -23,6 +23,7 @@ import org.joml.Vector4f;
 import org.jspecify.annotations.Nullable;
 
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.resources.language.I18n;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -103,6 +104,7 @@ public final class JuiceClientRenderer {
 	/** Items lie in piles, so their labels stack up a little, but not so far as to lose track of which is which. */
 	private static final int MAX_ITEM_LABEL_SHIFT = 15;
 	private static final int LOGOUT_SPOT_COLOR = 0xFFFFAA00;
+	private static final int TRAP_FILL_ALPHA = 0x70;
 	/** Enemy info is drawn this much bigger than other labels, and its items bigger again, to be told apart. */
 	private static final float ENEMY_TEXT_SCALE = 1.25F;
 	private static final float ENEMY_ITEM_SCALE = 2F;
@@ -125,6 +127,7 @@ public final class JuiceClientRenderer {
 	private Long2ObjectOpenHashMap<BaseRule> entityMarks = new Long2ObjectOpenHashMap<>();
 	private List<NameTags.Tag> nameTags = List.of();
 	private List<LogoutSpots.Spot> logoutSpots = List.of();
+	private List<TrapEsp.Trap> traps = List.of();
 	private List<EnemyInfo.Info> enemyInfo = List.of();
 	/** Where what the player is about to throw or shoot would go, or null. */
 	private Trajectory.@Nullable Path trajectory;
@@ -152,6 +155,7 @@ public final class JuiceClientRenderer {
 			this.entityMarks = new Long2ObjectOpenHashMap<>();
 			this.nameTags = List.of();
 			this.logoutSpots = List.of();
+			this.traps = List.of();
 			this.enemyInfo = List.of();
 			this.trajectory = null;
 			this.snapshotRevision = -1;
@@ -177,6 +181,7 @@ public final class JuiceClientRenderer {
 		this.outlinedItems = outlinedItems;
 		this.nameTags = this.config.nameTags ? JuiceClient.NAME_TAGS.tags(client.level, this.config, camera, partialTick) : List.of();
 		this.logoutSpots = this.config.logoutSpots ? JuiceClient.LOGOUT_SPOTS.spots() : List.of();
+		this.traps = this.config.trapEsp ? JuiceClient.TRAP_ESP.traps() : List.of();
 		this.enemyInfo = this.config.enemyInfo ? EnemyInfo.collect(client.level, this.config, camera, partialTick) : List.of();
 
 		TracerMode tracerMode = this.config.tracerMode;
@@ -205,7 +210,7 @@ public final class JuiceClientRenderer {
 		boolean esp = this.config.espEnabled;
 		boolean showBases = esp && !this.highlights.isEmpty() && (this.config.showChunkHighlights || this.config.showTracers || this.config.showBlockHighlights);
 
-		if (!showBases && this.players.isEmpty() && this.tracedMobs.isEmpty() && this.trajectory == null && this.logoutSpots.isEmpty()) {
+		if (!showBases && this.players.isEmpty() && this.tracedMobs.isEmpty() && this.trajectory == null && this.logoutSpots.isEmpty() && this.traps.isEmpty()) {
 			return;
 		}
 
@@ -261,6 +266,21 @@ public final class JuiceClientRenderer {
 			lines.color = LOGOUT_SPOT_COLOR;
 			addBoxLines(lines, (float) (box.minX - camera.x), (float) (box.minY - camera.y), (float) (box.minZ - camera.z),
 					(float) (box.maxX - camera.x), (float) (box.maxY - camera.y), (float) (box.maxZ - camera.z));
+		}
+
+		// The opening is filled in, so that it stands out from afar and through trees; the outline goes down to the bottom.
+		for (TrapEsp.Trap trap : this.traps) {
+			AABB box = trap.box();
+			Vec3 camera = cameraState.pos;
+			int color = this.config.trapEspArgb() | 0xFF000000;
+			float minX = (float) (box.minX - camera.x);
+			float minZ = (float) (box.minZ - camera.z);
+			float maxX = (float) (box.maxX - camera.x);
+			float maxY = (float) (box.maxY - camera.y);
+			float maxZ = (float) (box.maxZ - camera.z);
+			this.addFill(lines.buffer, lines.pose, TRAP_FILL_ALPHA << 24 | color & 0xFFFFFF, minX, maxY - 1F, minZ, maxX, maxY, maxZ);
+			lines.color = color;
+			addBoxLines(lines, minX, (float) (box.minY - camera.y), minZ, maxX, maxY, maxZ);
 		}
 
 		for (Vec3 mob : this.tracedMobs) {
@@ -589,7 +609,7 @@ public final class JuiceClientRenderer {
 		boolean itemLabels = this.config.showItems && this.config.showItemLabels && !this.items.isEmpty();
 		boolean nameTagLabels = this.config.nameTags && !this.nameTags.isEmpty();
 
-		if (!chunkLabels && !itemLabels && !nameTagLabels && this.logoutSpots.isEmpty() && this.enemyInfo.isEmpty()) {
+		if (!chunkLabels && !itemLabels && !nameTagLabels && this.logoutSpots.isEmpty() && this.traps.isEmpty() && this.enemyInfo.isEmpty()) {
 			return;
 		}
 
@@ -616,6 +636,18 @@ public final class JuiceClientRenderer {
 
 			drawLabel(graphics, font, scale, worldToClip, camera, new Vec3(box.getCenter().x, box.maxY + 0.3, box.getCenter().z),
 					List.of(new LabelLine(label, LOGOUT_SPOT_COLOR)), MAX_ITEM_LABEL_SHIFT, drawn);
+		}
+
+		for (TrapEsp.Trap trap : this.traps) {
+			AABB box = trap.box();
+			Vec3 top = new Vec3(box.getCenter().x, box.maxY + 0.3, box.getCenter().z);
+			String label = I18n.get("options.juiceclient.trapEsp.label", trap.depth());
+
+			if (this.config.showLabelDistance) {
+				label = itemLabel(label, top.distanceTo(camera.pos));
+			}
+
+			drawLabel(graphics, font, scale, worldToClip, camera, top, List.of(new LabelLine(label, this.config.trapEspArgb() | 0xFF000000)), MAX_ITEM_LABEL_SHIFT, drawn);
 		}
 
 		// Name tags next: they're the nearest, and each is a single short line.
@@ -886,6 +918,10 @@ public final class JuiceClientRenderer {
 	}
 
 	/** How many enemy info labels are showing, for tests. */
+	public List<TrapEsp.Trap> traps() {
+		return this.traps;
+	}
+
 	public List<EnemyInfo.Info> enemyInfo() {
 		return this.enemyInfo;
 	}

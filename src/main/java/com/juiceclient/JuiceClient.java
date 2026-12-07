@@ -37,6 +37,7 @@ public class JuiceClient implements ClientModInitializer {
 	public static final DroppedItems DROPPED_ITEMS = new DroppedItems();
 	public static final NameTags NAME_TAGS = new NameTags();
 	public static final LogoutSpots LOGOUT_SPOTS = new LogoutSpots();
+	public static final TrapEsp TRAP_ESP = new TrapEsp();
 
 	public static void rescanLoadedChunks() {
 		Minecraft client = Minecraft.getInstance();
@@ -84,6 +85,8 @@ public class JuiceClient implements ClientModInitializer {
 	public void onInitializeClient() {
 		SettingsTransfer.migrateOldName();
 		KeyBackup.restoreIfDropped();
+		TrapDump.register();
+		AreaSave.register();
 		ClientChunkEvents.CHUNK_LOAD.register(TRACKER::chunkLoaded);
 		ClientChunkEvents.CHUNK_UNLOAD.register(TRACKER::chunkUnloaded);
 		ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> TRACKER.clear());
@@ -220,6 +223,8 @@ public class JuiceClient implements ClientModInitializer {
 			AutoClutch.tick(client);
 			NAME_TAGS.tick(client);
 			LOGOUT_SPOTS.tick(client);
+			TRAP_ESP.tick(client);
+			AreaSave.tick(client);
 			Zoom.tick(client);
 
 			while (fullBrightKey.consumeClick()) {
