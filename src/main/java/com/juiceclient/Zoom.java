@@ -53,7 +53,7 @@ public final class Zoom {
 	 * Hotbar Activator, and the game passes a shared key to one binding alone. Not while a screen is open.
 	 */
 	private static boolean keyDown(Minecraft client) {
-		if (key == null || key.isUnbound() || client.gui.screen() != null) {
+		if (key == null || key.isUnbound() || client.gui.screen() != null || ChatKeys.claims(client, key)) {
 			return false;
 		}
 

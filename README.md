@@ -22,6 +22,9 @@ Because the mod is client-only, it works on any server. The server doesn't need 
 - **Mobs and players:** outlines hostile mobs and other players along their shape. Warns you when a hostile mob is
   close; piglins and zombified piglins only count when they're aggressive. A message and a ding tell you when a player
   comes into or goes out of range.
+- **Friends:** players on your friends list are outlined and traced in green, everyone else in yellow (both colors can
+  be changed). Friends can be left out of the range alerts. Add them under Players in the settings, picking from who's
+  online or typing a name, or with `/jfriend add <name>`, `/jfriend remove <name>` and `/jfriend list`.
 - **Logout Spots:** marks where another player in range left the game with an outline of where they stood, their name
   and how long ago. The mark goes when they come back or you change world.
 - **Enemy Info:** shows above other players, and the mobs on your Mobs list, their health in hearts, with absorption in
@@ -55,22 +58,27 @@ Because the mod is client-only, it works on any server. The server doesn't need 
 - **Stack Boss Bars:** boss bars with the same name show as one, such as "Wither x3", instead of filling the screen.
 - **Armor Status:** shows the armor you wear in slots beside the offhand slot, each with roughly how much durability
   it has left, in place of the armor bar above the hearts.
+- **Enchantment Descriptions:** enchanted books and enchanted gear show what each enchantment does under its name,
+  for all the vanilla enchantments.
+- **Map Preview:** hovering over a filled map shows a picture of it, in your inventory or any chest, shulker box or
+  other storage. Maps the server hasn't sent you yet (carry one once to load it) say so instead.
 - **Smart Tool:** switches to the best hotbar tool for the block you're mining, after a short delay to ignore misclicks. It
   prefers Silk Touch for glass and ender chests, uses shears (or else a sword) on cobwebs, shears (or else your hand,
   to save durability) on wool, an axe on boats and a pickaxe on minecarts, and switches back to your previous item
   when you let go.
   With Right Click Activate, right-clicking a block that needs an item switches to it: flint and steel, or a fire
   charge, for TNT and for the inside of a finished nether portal frame, and an eye of ender for an empty end portal
-  frame; other obsidian, as when building, is left alone. Right-clicking water places a boat, a plain one before a chest
-  boat, unless you hold something that works on water, like a bucket. From your inventory, it's moved into the hotbar
-  while you stand still. Sneak to place a block against it instead.
+  frame; other obsidian, as when building, is left alone. Right-clicking water or the top of ice places a boat, a plain
+  one before a chest boat, unless you hold something that works on water, like a bucket, or a block to place on the
+  ice. From your inventory, it's moved into the hotbar while you stand still. Sneak to place a block against it instead.
 - **Lava Guard:** won't break a block with lava above it, behind it or beside it, or below it when you stand on it,
   so mining through the Nether doesn't let lava out onto you. It says where the lava is, with a pop. Let go and click
   the block again within two seconds to break it anyway; holding the button down never does. Nothing is sent to the
   server for a stopped block.
 - **Fall Guard:** works like Lava Guard for the block you're standing on: it won't break it when there are 10 or more
   blocks of air under it. Standing over the edge of another block, or with water, a cobweb or powder snow in the drop,
-  it breaks as usual. Click again within two seconds to break it anyway.
+  it breaks as usual. The floor up to 3 blocks ahead of where you face is watched the same way, so mining the ground in
+  front while running doesn't open a hole you run into. Click again within two seconds to break it anyway.
 - **Hotbar Fill:** assign each hotbar slot something to keep in it under Hotbar Slots: a sword, axe, pickaxe, shovel,
   hoe, mace, spear, bow, crossbow, trident, food, golden apples, ender pearls, wind charges, rockets, a water bucket,
   cobwebs, potions, a totem, blocks or torches, or one item you choose, such as steak. Once an assigned slot has been
@@ -79,6 +87,10 @@ Because the mod is client-only, it works on any server. The server doesn't need 
   or dirt, then stone, then wood or cobblestone, and obsidian last; of equal blocks, the same as before), and for potions the same
   kind as was there before. From Hotbar assigns every slot from what's in it now. Items are only moved while you stand
   still, and Auto Eat, Auto Gap and Right Click Activate leave an assigned slot free for what it's kept for.
+- **Hotbar Swap:** Hotbar Slots has two bars, A and B. The Hotbar Swap key (unbound by default, set it under Controls)
+  switches between them: each slot the other bar assigns gets its best match from your inventory, and what was there
+  goes back into the inventory. Slots the other bar leaves unassigned stay as they are, so a sword both bars use can
+  stay put. Hotbar Fill then keeps the bar in use filled.
 - **Auto Eat:** eats the best food in your hotbar when your hunger drops to a level you choose, or when your health is
   low. When your hotbar runs out of food, it moves the best food from the rest of your inventory into it once you stand
   still, as moving items while running gets you held back on many servers. While a hostile
@@ -127,17 +139,23 @@ Because the mod is client-only, it works on any server. The server doesn't need 
 
 - **Chat:** hides messages holding words or phrases you choose, such as `[AD]`, in any case. A message that comes
   again straight after itself shows once with a count, such as `(x3)`. Timestamps can go before each message.
+- **Chat Keys:** five keys that each write a message or command you choose, such as `/sell`, set under Chat Keys in
+  the Chat section. Each one sends it straight away, at most once a second, or opens the chat box with it written in
+  to finish first. Bind them in the Keys section; by default they only work with Ctrl held, so Ctrl and the key runs
+  one. A Juice Client key on the same key gives way while Ctrl is held: with Full Bright on `H` and a chat key on `H`
+  too, `H` toggles Full Bright and Ctrl and `H` runs the chat key. What the game's own keys do still happens, so Ctrl
+  and `S` also steps back.
 - **Mute Sounds:** pick sounds to silence under Muted Sounds, such as "Something fell", the thud of a big fall. Every
   sound in the game is listed by its subtitle and id, and the ones heard in the last two minutes come first, so the
   easiest way to find one is to hear it, then open the list.
-- **Saved Areas:** Save Area, in the settings or with `/savearea`, saves the blocks round you as vanilla structure
+- **World Copy:** Copy World, in the settings or with `/copyworld`, copies the world round you to vanilla structure
   files: 32 blocks out each way and 32 below and above your feet by default, up to 96 out and any height, or the whole
-  height of the world with Full Height (`/savearea full`). A big area is read a batch at a time, with its progress over
+  height of the world with Full Height (`/copyworld full`). A big copy is read a batch at a time, with its progress over
   the hotbar, and written away from the game, so the game keeps going. Signs, banners, item frames, paintings and armor
   stands go in, and what's in every chest, barrel, shulker box or the like you've opened since joining; mobs don't.
-  Load Area, or `/loadarea`, places one back round you, where you stood when you saved it, in a single player world.
-  Each save is a folder in `juiceclient-areas` in the game folder, in pieces of up to 64 blocks each way, named by
-  where they start; each can be placed with `/place template` too, copied into a world's
+  Paste World, or `/pasteworld`, places a copy round you, where you stood when you made it, in a single player world.
+  Each copy is a folder in `juiceclient-world-copies` in the game folder, in pieces of up to 64 blocks each way, named
+  by where they start; each can be placed with `/place template` too, copied into a world's
   `generated/minecraft/structure` folder.
 
 ## Default keys

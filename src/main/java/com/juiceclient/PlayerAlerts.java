@@ -46,7 +46,8 @@ public final class PlayerAlerts {
 		Map<UUID, String> now = new LinkedHashMap<>();
 
 		for (Player player : client.level.players()) {
-			if (player != self && player.getUUID().version() != NPC_UUID_VERSION) {
+			if (player != self && player.getUUID().version() != NPC_UUID_VERSION
+					&& !(config.playerAlertsIgnoreFriends && config.isFriend(player.getGameProfile().name()))) {
 				now.put(player.getUUID(), player.getName().getString());
 			}
 		}

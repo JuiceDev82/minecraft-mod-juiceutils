@@ -24,6 +24,7 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.vehicle.boat.AbstractBoat;
 import net.minecraft.world.entity.vehicle.minecart.AbstractMinecart;
+import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.BoatItem;
 import net.minecraft.world.item.BucketItem;
 import net.minecraft.world.item.Item;
@@ -395,21 +396,33 @@ public final class SmartTool {
 	}
 
 	/**
-	 * Right Click Activate on water: right-clicking water, with nothing nearer in the way, switches to a boat, a plain
-	 * one before one with a chest, so the click places it. Called as the use key is pressed, before the game handles
-	 * it, since the crosshair looks through water and a click on it would otherwise not reach a block. Not while
-	 * sneaking, riding, or holding something that does its own thing with water, such as a bucket or lily pad.
+	 * Right Click Activate on water or ice: right-clicking water, or the top of ice, with nothing nearer in the way,
+	 * switches to a boat, a plain one before one with a chest, so the click places it. Called as the use key is
+	 * pressed, before the game handles it, since the crosshair looks through water and a click on it would otherwise
+	 * not reach a block. Not while sneaking, riding, or holding something that does its own thing with water, such as a
+	 * bucket or lily pad; on ice, not while holding a block, which is placed there instead.
 	 */
 	public static boolean useOnWater(Minecraft client, LocalPlayer player) {
 		JuiceClientConfig config = JuiceClient.CONFIG;
 
 		if (!config.enabled || !config.smartTool || !config.rightClickActivate || player.isSpectator() || player.isSecondaryUseActive()
 				|| player.isPassenger() || HeldUse.isActive() || client.hitResult == null || client.hitResult.getType() == HitResult.Type.ENTITY
-				|| usesWater(player.getMainHandItem()) || usesWater(player.getOffhandItem()) || !aimsAtWater(player)) {
+				|| usesWater(player.getMainHandItem()) || usesWater(player.getOffhandItem())
+				|| !aimsAtWater(player) && (player.getMainHandItem().getItem() instanceof BlockItem || !aimsAtIce(player))) {
 			return false;
 		}
 
 		return bringToHand(client, player, config, SmartTool::boatRank);
+	}
+
+	/** Whether the player looks at the top of ice, packed ice or blue ice, within reach. */
+	public static boolean aimsAtIce(LocalPlayer player) {
+		if (!(player.pick(player.blockInteractionRange(), 1F, false) instanceof BlockHitResult hit) || hit.getType() != HitResult.Type.BLOCK
+				|| hit.getDirection() != Direction.UP) {
+			return false;
+		}
+
+		return player.level().getBlockState(hit.getBlockPos()).is(BlockTags.ICE);
 	}
 
 	/** Whether the player looks at the top of water, within reach, before any block. */

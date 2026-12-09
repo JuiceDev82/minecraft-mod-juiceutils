@@ -120,7 +120,7 @@ public class JuiceClientGameTest implements FabricClientGameTest {
 	private static final List<String> FILTER = java.util.Arrays.stream(System.getProperty("juiceclient.tests", "").split(","))
 			.map(word -> word.trim().toLowerCase(java.util.Locale.ROOT)).filter(word -> !word.isEmpty()).toList();
 	private static final Set<String> USED_FILTER_WORDS = new java.util.HashSet<>();
-	private static final List<String> WORLD_TESTS = List.of("AutoClutch", "BlockUpdates", "ChunkReload", "ExcludedBlocksScreen", "BaseRules", "RuleLabels", "HostileMobs", "EntityRules", "ModuleSplash", "XRay", "FullBright", "MobWarning", "PiglinWarning", "DroppedItems", "SmartTool", "LavaGuard", "FallGuard", "HotbarFill", "MobTracers", "AutoEat", "QuickUse", "AutoTotem", "AutoArmor", "AutoDrop", "AntiDrop", "AutoWeapon", "SettingsTransfer", "FoodResupply", "NameTags", "TakeAll", "Sort", "Trajectory", "BossBarStack", "ArmorStatus", "CustomRule", "BasePriority", "RuleScreens", "surveyStructures", "buildScene", "TracerModes", "ItemLabelDistance", "takeScreenshots", "takeBusynessScreenshot", "ToggleKey", "FreeLook", "LogoutSpots", "EnemyInfo", "ElytraSwap", "Zoom", "ChatFilter", "SettingsKeys", "SoundMute", "TrapEsp", "AreaSave");
+	private static final List<String> WORLD_TESTS = List.of("AutoClutch", "BlockUpdates", "ChunkReload", "ExcludedBlocksScreen", "BaseRules", "RuleLabels", "HostileMobs", "EntityRules", "ModuleSplash", "XRay", "FullBright", "MobWarning", "PiglinWarning", "DroppedItems", "SmartTool", "LavaGuard", "FallGuard", "HotbarFill", "MobTracers", "AutoEat", "QuickUse", "AutoTotem", "AutoArmor", "AutoDrop", "AntiDrop", "AutoWeapon", "SettingsTransfer", "FoodResupply", "NameTags", "TakeAll", "Sort", "Trajectory", "BossBarStack", "ArmorStatus", "EnchantDescriptions", "MapPreview", "CustomRule", "BasePriority", "RuleScreens", "surveyStructures", "buildScene", "TracerModes", "ItemLabelDistance", "takeScreenshots", "takeBusynessScreenshot", "ToggleKey", "FreeLook", "LogoutSpots", "EnemyInfo", "ElytraSwap", "Zoom", "ChatFilter", "SettingsKeys", "SoundMute", "TrapEsp", "AreaSave", "ChatKeys");
 
 	private static boolean selected(String name) {
 		if (FILTER.isEmpty()) {
@@ -224,6 +224,8 @@ public class JuiceClientGameTest implements FabricClientGameTest {
 			run("AutoClutch", () -> testAutoClutch(context, server));
 			run("BossBarStack", () -> testBossBarStack(context, server));
 			run("ArmorStatus", () -> testArmorStatus(context, server));
+			run("EnchantDescriptions", () -> testEnchantDescriptions(context));
+			run("MapPreview", () -> testMapPreview(context, server));
 			run("CustomRule", () -> testCustomRule(context, server));
 			run("BasePriority", () -> testBasePriority(context, server));
 			run("RuleScreens", () -> testRuleScreens(context));
@@ -242,6 +244,7 @@ public class JuiceClientGameTest implements FabricClientGameTest {
 			run("SoundMute", () -> testSoundMute(context, server));
 			run("TrapEsp", () -> testTrapEsp(context, server));
 			run("AreaSave", () -> testAreaSave(context, server));
+			run("ChatKeys", () -> testChatKeys(context, server));
 			run("ToggleKey", () -> testToggleKey(context));
 			run("FreeLook", () -> testFreeLook(context, server, connection));
 		}
@@ -583,6 +586,23 @@ public class JuiceClientGameTest implements FabricClientGameTest {
 		check(context.computeOnClient(client -> !JuiceClientRenderer.isOutlined(client.player)), "The player looking shouldn't be outlined");
 		check(context.computeOnClient(client -> JuiceClientRenderer.otherPlayers(client.level, client.player, 0F)).isEmpty(), "The player looking shouldn't be highlighted");
 		check(context.computeOnClient(client -> JuiceClientRenderer.otherPlayers(client.level, null, 0F)).size() == 1, "Players should be found");
+		// Players are yellow, friends green, whatever the case the name was added in.
+		check(context.computeOnClient(client -> JuiceClientRenderer.otherPlayers(client.level, null, 0F).getFirst().argb()) == 0xFFFFFF55, "A player who isn't a friend should be yellow");
+		context.runOnClient(client -> JuiceClient.CONFIG.setFriend(client.player.getGameProfile().name().toUpperCase(java.util.Locale.ROOT), true));
+		check(context.computeOnClient(client -> JuiceClientRenderer.otherPlayers(client.level, null, 0F).getFirst().argb()) == 0xFF55FF55, "A friend should be green");
+		context.runOnClient(client -> JuiceClient.CONFIG.setFriend(client.player.getGameProfile().name(), false));
+		check(context.computeOnClient(client -> JuiceClient.CONFIG.friends().isEmpty()), "Removing a friend should match their name ignoring case");
+		// /jfriend adds and removes by name, offline players too, and the Friends screen lists them.
+		context.runOnClient(client -> client.player.connection.sendCommand("jfriend add Notch"));
+		context.waitTicks(2);
+		check(context.computeOnClient(client -> JuiceClient.CONFIG.isFriend("notch")), "/jfriend add should add a friend");
+		context.setScreen(() -> new com.juiceclient.FriendsScreen(null));
+		context.waitTicks(3);
+		context.takeScreenshot("juiceclient_friends");
+		context.setScreen(() -> null);
+		context.runOnClient(client -> client.player.connection.sendCommand("jfriend remove notch"));
+		context.waitTicks(2);
+		check(context.computeOnClient(client -> JuiceClient.CONFIG.friends().isEmpty()), "/jfriend remove should remove a friend");
 
 		server.runCommand("tp @a 36 112 -14 0 35");
 		connection.waitForChunksRender();
@@ -1228,6 +1248,102 @@ public class JuiceClientGameTest implements FabricClientGameTest {
 		server.runCommand("clear @a");
 		server.runCommand("gamemode spectator @a");
 		context.waitTicks(5);
+	}
+
+	private static void testEnchantDescriptions(ClientGameTestContext context) {
+		check(context.computeOnClient(client -> JuiceClient.CONFIG.enchantDescriptions), "Enchantment descriptions should start on");
+		// Every vanilla enchantment has a description.
+		List<String> missing = context.computeOnClient(client -> client.level.registryAccess().lookupOrThrow(net.minecraft.core.registries.Registries.ENCHANTMENT)
+				.listElements().filter(holder -> !net.minecraft.locale.Language.getInstance().has(com.juiceclient.EnchantDescriptions.descriptionKey(holder)))
+				.map(holder -> holder.key().identifier().toString()).toList());
+		check(missing.isEmpty(), "Every enchantment should have a description: " + missing);
+
+		// A book shows the description right under the enchantment, and so does a sword.
+		List<String> book = enchantTooltip(context, net.minecraft.world.item.Items.ENCHANTED_BOOK, net.minecraft.core.component.DataComponents.STORED_ENCHANTMENTS);
+		List<String> sword = enchantTooltip(context, net.minecraft.world.item.Items.DIAMOND_SWORD, net.minecraft.core.component.DataComponents.ENCHANTMENTS);
+		for (List<String> lines : List.of(book, sword)) {
+			int mending = lines.indexOf("Mending");
+			int sharpness = lines.indexOf("Sharpness V");
+			check(mending >= 0 && lines.get(mending + 1).equals(" Repairs the item with the experience") && lines.get(mending + 2).equals(" orbs you pick up.")
+					&& sharpness >= 0 && lines.get(sharpness + 1).equals(" Increases melee damage."), "Descriptions should follow their enchantments: " + lines);
+		}
+
+		// Nothing else is added; the longer description wraps onto a second line.
+		check(book.stream().filter(line -> line.startsWith(" ")).count() == 3, "Only the descriptions should be added: " + book);
+
+		// Off, nothing is added.
+		context.runOnClient(client -> JuiceClient.CONFIG.enchantDescriptions = false);
+		List<String> off = enchantTooltip(context, net.minecraft.world.item.Items.ENCHANTED_BOOK, net.minecraft.core.component.DataComponents.STORED_ENCHANTMENTS);
+		context.runOnClient(client -> JuiceClient.CONFIG.enchantDescriptions = true);
+		check(off.stream().noneMatch(line -> line.startsWith(" ")), "Turned off, no descriptions should show: " + off);
+	}
+
+	private static void testMapPreview(ClientGameTestContext context, TestServerContext server) {
+		check(context.computeOnClient(client -> JuiceClient.CONFIG.mapPreview), "Map preview should start on");
+		// A map the server hasn't sent has no picture, and says so.
+		List<String> unknown = context.computeOnClient(client -> {
+			ItemStack stack = new ItemStack(Items.FILLED_MAP);
+			stack.set(net.minecraft.core.component.DataComponents.MAP_ID, new net.minecraft.world.level.saveddata.maps.MapId(9999));
+			check(stack.getTooltipImage().isEmpty(), "An unknown map should have no picture");
+			return tooltip(client, stack);
+		});
+		check(unknown.contains("No preview yet: carry the map once to load it"), "An unknown map should say it isn't loaded: " + unknown);
+
+		// Carried, the server sends it and the tooltip shows the picture.
+		server.runCommand("clear @a");
+		server.runCommand("gamemode survival @a");
+		server.runOnServer(minecraftServer -> {
+			var player = minecraftServer.getPlayerList().getPlayers().getFirst();
+			player.getInventory().setSelectedSlot(0);
+			player.getInventory().setItem(0, net.minecraft.world.item.MapItem.create(minecraftServer.overworld(), 8, 8, (byte) 0, true, false));
+		});
+		context.waitFor(client -> client.player.getInventory().getItem(0).is(Items.FILLED_MAP)
+				&& client.level.getMapData(client.player.getInventory().getItem(0).get(net.minecraft.core.component.DataComponents.MAP_ID)) != null, TIMEOUT_TICKS);
+		check(context.computeOnClient(client -> client.player.getInventory().getItem(0).getTooltipImage().orElse(null) instanceof com.juiceclient.MapPreview.Preview
+				&& !tooltip(client, client.player.getInventory().getItem(0)).contains("No preview yet: carry the map once to load it")), "A carried map should have a picture");
+		context.waitTicks(40);
+
+		// Hovered in the inventory.
+		context.runOnClient(client -> client.gui.setScreen(new net.minecraft.client.gui.screens.inventory.InventoryScreen(client.player)));
+		context.waitTicks(2);
+		double[] cursor = context.computeOnClient(client -> {
+			var screen = client.gui.screen();
+			double scale = client.getWindow().getGuiScale();
+			// The first hotbar slot's middle: the inventory is 176 by 166, centred, with the hotbar at (8, 142).
+			return new double[] {((screen.width - 176) / 2 + 16) * scale, ((screen.height - 166) / 2 + 150) * scale};
+		});
+		context.getInput().setCursorPos(cursor[0], cursor[1]);
+		context.waitTicks(3);
+		context.takeScreenshot("juiceclient_map_preview");
+
+		// Off, no picture.
+		context.runOnClient(client -> JuiceClient.CONFIG.mapPreview = false);
+		check(context.computeOnClient(client -> client.player.getInventory().getItem(0).getTooltipImage().isEmpty()), "Turned off, a map should have no picture");
+		context.runOnClient(client -> JuiceClient.CONFIG.mapPreview = true);
+		context.runOnClient(client -> client.gui.setScreen(null));
+		server.runCommand("clear @a");
+		server.runCommand("gamemode spectator @a");
+		context.waitTicks(5);
+	}
+
+	private static List<String> tooltip(net.minecraft.client.Minecraft client, ItemStack stack) {
+		return stack.getTooltipLines(net.minecraft.world.item.Item.TooltipContext.of(client.level), client.player, net.minecraft.world.item.TooltipFlag.NORMAL)
+				.stream().map(net.minecraft.network.chat.Component::getString).toList();
+	}
+
+	/** The tooltip of the item with Sharpness V and Mending. */
+	private static List<String> enchantTooltip(ClientGameTestContext context, net.minecraft.world.item.Item item,
+			net.minecraft.core.component.DataComponentType<net.minecraft.world.item.enchantment.ItemEnchantments> component) {
+		return context.computeOnClient(client -> {
+			var enchantments = client.level.registryAccess().lookupOrThrow(net.minecraft.core.registries.Registries.ENCHANTMENT);
+			var mutable = new net.minecraft.world.item.enchantment.ItemEnchantments.Mutable(net.minecraft.world.item.enchantment.ItemEnchantments.EMPTY);
+			mutable.set(enchantments.getOrThrow(net.minecraft.world.item.enchantment.Enchantments.SHARPNESS), 5);
+			mutable.set(enchantments.getOrThrow(net.minecraft.world.item.enchantment.Enchantments.MENDING), 1);
+			ItemStack stack = new ItemStack(item);
+			stack.set(component, mutable.toImmutable());
+			return stack.getTooltipLines(net.minecraft.world.item.Item.TooltipContext.of(client.level), client.player, net.minecraft.world.item.TooltipFlag.NORMAL)
+					.stream().map(net.minecraft.network.chat.Component::getString).toList();
+		});
 	}
 
 	private static void testBossBarStack(ClientGameTestContext context, TestServerContext server) {
@@ -2311,6 +2427,90 @@ public class JuiceClientGameTest implements FabricClientGameTest {
 		context.takeScreenshot("juiceclient_hotbar_slots");
 		context.runOnClient(client -> client.gui.setScreen(null));
 
+		// Hotbar Swap: bar B shares the sword slot, wants blocks and a cobweb where A has a pickaxe and food, and the
+		// pickaxe where A keeps pearls. Slot 5 is unassigned on both, so the stick stays.
+		server.runCommand("clear @a");
+		server.runCommand("item replace entity @a hotbar.0 with minecraft:iron_sword");
+		server.runCommand("item replace entity @a hotbar.1 with minecraft:diamond_pickaxe");
+		server.runCommand("item replace entity @a hotbar.2 with minecraft:bread 5");
+		server.runCommand("item replace entity @a hotbar.3 with minecraft:ender_pearl 4");
+		server.runCommand("item replace entity @a hotbar.4 with minecraft:stick");
+		server.runCommand("item replace entity @a inventory.0 with minecraft:oak_planks 32");
+		server.runCommand("item replace entity @a inventory.1 with minecraft:cobweb 8");
+		context.runOnClient(client -> {
+			JuiceClientConfig config = JuiceClient.CONFIG;
+			config.hotbarFill = false;
+			config.hotbarBar = JuiceClientConfig.BAR_A;
+
+			for (int slot = 0; slot < JuiceClientConfig.HOTBAR_SLOTS; slot++) {
+				config.setHotbarSlotKind(JuiceClientConfig.BAR_A, slot, HotbarSlotKind.NONE);
+				config.setHotbarSlotKind(JuiceClientConfig.BAR_B, slot, HotbarSlotKind.NONE);
+			}
+		});
+		check(context.computeOnClient(client -> {
+			com.juiceclient.HotbarSwap.press(client);
+			return JuiceClient.CONFIG.hotbarBar == JuiceClientConfig.BAR_A && !com.juiceclient.HotbarSwap.isSwapping();
+		}), "With nothing set on bar B, the swap key shouldn't switch to it");
+		context.waitTicks(3);
+		context.runOnClient(client -> {
+			JuiceClientConfig config = JuiceClient.CONFIG;
+			HotbarFillScreen.fromHotbar(client.player.getInventory(), config, JuiceClientConfig.BAR_A);
+			config.setHotbarSlotKind(JuiceClientConfig.BAR_A, 4, HotbarSlotKind.NONE);
+			config.setHotbarSlotKind(JuiceClientConfig.BAR_B, 0, HotbarSlotKind.SWORD);
+			config.setHotbarSlotKind(JuiceClientConfig.BAR_B, 1, HotbarSlotKind.BLOCKS);
+			config.setHotbarSlotItem(JuiceClientConfig.BAR_B, 2, Items.COBWEB);
+			config.setHotbarSlotKind(JuiceClientConfig.BAR_B, 3, HotbarSlotKind.PICKAXE);
+			com.juiceclient.HotbarSwap.press(client);
+		});
+		context.waitFor(client -> !com.juiceclient.HotbarSwap.isSwapping(), TIMEOUT_TICKS);
+		context.waitTicks(3);
+		check(context.computeOnClient(client -> {
+			Inventory inventory = client.player.getInventory();
+			return JuiceClient.CONFIG.hotbarBar == JuiceClientConfig.BAR_B && inventory.getItem(0).is(Items.IRON_SWORD) && inventory.getItem(1).is(Items.OAK_PLANKS)
+					&& inventory.getItem(2).is(Items.COBWEB) && inventory.getItem(3).is(Items.DIAMOND_PICKAXE) && inventory.getItem(4).is(Items.STICK)
+					&& client.player.getInventory().countItem(Items.BREAD) == 5 && client.player.getInventory().countItem(Items.ENDER_PEARL) == 4;
+		}), "Swapping to bar B should bring in its items and keep the rest in the inventory");
+		check(context.computeOnClient(client -> {
+			JuiceClientConfig loaded = JuiceClientConfig.fromProperties(JuiceClient.CONFIG.toProperties());
+			return loaded.hotbarBar == JuiceClientConfig.BAR_B && loaded.hotbarSlotKind(JuiceClientConfig.BAR_B, 1) == HotbarSlotKind.BLOCKS
+					&& loaded.hotbarSlotItem(JuiceClientConfig.BAR_B, 2) == Items.COBWEB && loaded.hotbarSlotKind(JuiceClientConfig.BAR_A, 3) == HotbarSlotKind.ENDER_PEARL;
+		}), "Both bars and the one in use should be saved and loaded");
+
+		context.runOnClient(client -> com.juiceclient.HotbarSwap.press(client));
+		context.waitFor(client -> !com.juiceclient.HotbarSwap.isSwapping(), TIMEOUT_TICKS);
+		context.waitTicks(3);
+		check(context.computeOnClient(client -> {
+			Inventory inventory = client.player.getInventory();
+			return JuiceClient.CONFIG.hotbarBar == JuiceClientConfig.BAR_A && inventory.getItem(0).is(Items.IRON_SWORD) && inventory.getItem(1).is(Items.DIAMOND_PICKAXE)
+					&& inventory.getItem(2).is(Items.BREAD) && inventory.getItem(3).is(Items.ENDER_PEARL) && inventory.getItem(4).is(Items.STICK);
+		}), "Swapping back should bring bar A back");
+		context.runOnClient(client -> client.gui.setScreen(new HotbarFillScreen(null)));
+		context.waitTicks(5);
+		context.takeScreenshot("juiceclient_hotbar_bars");
+		// Switched to bar B on the screen, clicking a slot changes bar B's slot, again and again, and leaves bar A alone.
+		context.getInput().setCursorPos(425, 94);
+		context.getInput().pressMouse(GLFW.GLFW_MOUSE_BUTTON_LEFT);
+		context.waitTicks(3);
+
+		for (int click = 0; click < 2; click++) {
+			context.getInput().setCursorPos(265, 143);
+			context.getInput().pressMouse(GLFW.GLFW_MOUSE_BUTTON_LEFT);
+			context.waitTicks(3);
+		}
+
+		check(context.computeOnClient(client -> JuiceClient.CONFIG.hotbarSlotKind(JuiceClientConfig.BAR_B, 0) == HotbarSlotKind.PICKAXE
+				&& JuiceClient.CONFIG.hotbarSlotKind(JuiceClientConfig.BAR_A, 0) == HotbarSlotKind.SWORD),
+				"Editing bar B should change bar B's slots, not bar A's: B " + context.computeOnClient(client -> JuiceClient.CONFIG.hotbarSlotKind(JuiceClientConfig.BAR_B, 0))
+						+ ", A " + context.computeOnClient(client -> JuiceClient.CONFIG.hotbarSlotKind(JuiceClientConfig.BAR_A, 0)));
+		context.runOnClient(client -> {
+			client.gui.setScreen(null);
+			JuiceClient.CONFIG.hotbarFill = true;
+
+			for (int slot = 0; slot < JuiceClientConfig.HOTBAR_SLOTS; slot++) {
+				JuiceClient.CONFIG.setHotbarSlotKind(JuiceClientConfig.BAR_B, slot, HotbarSlotKind.NONE);
+			}
+		});
+
 		context.runOnClient(client -> {
 			JuiceClientConfig config = JuiceClient.CONFIG;
 
@@ -2590,17 +2790,6 @@ public class JuiceClientGameTest implements FabricClientGameTest {
 		List<String> found = findAt.apply(10);
 		check(found.equals(expected.stream().sorted().toList()), "Trap ESP should find just the traps, but found " + found);
 
-		// /trapdump saves the blocks round the player, with the traps found.
-		List<String> dump = context.computeOnClient(client -> {
-			try {
-				return java.nio.file.Files.readAllLines(com.juiceclient.TrapDump.dump(client));
-			} catch (java.io.IOException e) {
-				throw new RuntimeException(e);
-			}
-		});
-		check(dump.getFirst().startsWith("player ") && dump.stream().anyMatch(line -> line.startsWith((ox + 12) + " " + (oz + 15) + " ") && line.contains("minecraft:lava"))
-				&& dump.stream().anyMatch(line -> line.startsWith("trap ")), "The dump should have the lava hole's column and the traps: " + dump.subList(0, Math.min(3, dump.size())));
-
 		// A deeper minimum leaves out the twelve deep one.
 		int deeper = findAt.apply(13).size();
 		check(deeper == 6, "At 13 deep, six traps should be left, not " + deeper);
@@ -2756,6 +2945,80 @@ public class JuiceClientGameTest implements FabricClientGameTest {
 		server.runCommand("kill @e[type=minecraft:item_frame]");
 		server.runCommand("gamemode spectator @a");
 		server.runCommand("tp @a 8.5 100 8.5 -90 0");
+		context.waitTicks(5);
+	}
+
+	private static void testChatKeys(ClientGameTestContext context, TestServerContext server) {
+		check(context.computeOnClient(client -> JuiceClient.CONFIG.chatKeys && JuiceClient.CONFIG.chatKeysCtrl && JuiceClient.CONFIG.chatKeyText[0].equals("/sell")
+				&& com.juiceclient.ChatKeys.keys[0].isUnbound()), "Chat keys should start on, needing Ctrl, with /sell on the first and no key bound");
+		// S, which walking backwards has too: the game passes it only to one of them.
+		InputConstants.Key s = InputConstants.Type.KEYSYM.getOrCreate(GLFW.GLFW_KEY_S);
+		InputConstants.Key ctrl = InputConstants.Type.KEYSYM.getOrCreate(GLFW.GLFW_KEY_LEFT_CONTROL);
+		context.runOnClient(client -> {
+			JuiceClient.CONFIG.chatKeyText[0] = "/me pressed a chat key";
+			com.juiceclient.ChatKeys.keys[0].setKey(s);
+			net.minecraft.client.KeyMapping.resetMapping();
+		});
+		java.util.List<String> commands = new java.util.concurrent.CopyOnWriteArrayList<>();
+		net.fabricmc.fabric.api.message.v1.ServerMessageEvents.COMMAND_MESSAGE.register((message, source, params) -> commands.add(message.signedContent()));
+		context.waitTicks(30);
+
+		// The key alone does nothing.
+		context.getInput().holdKeyFor(s, 2);
+		context.waitTicks(10);
+		check(commands.isEmpty(), "The key without Ctrl shouldn't send the command: " + commands);
+
+		// With Ctrl held, the command is sent.
+		context.getInput().holdKey(ctrl);
+		context.getInput().holdKeyFor(s, 2);
+		context.getInput().releaseKey(ctrl);
+		context.waitTicks(10);
+		check(commands.equals(List.of("pressed a chat key")), "Ctrl and the key should send /me pressed a chat key: " + commands);
+
+		// Sharing H with Full Bright: Ctrl and H is the chat key's, H alone still Full Bright's.
+		InputConstants.Key h = InputConstants.Type.KEYSYM.getOrCreate(GLFW.GLFW_KEY_H);
+		net.minecraft.client.KeyMapping fullBrightKey = context.computeOnClient(client -> java.util.Arrays.stream(client.options.keyMappings)
+				.filter(mapping -> mapping.getName().equals("key.juiceclient.fullBright")).findFirst().orElseThrow());
+		InputConstants.Key fullBrightDefault = context.computeOnClient(client -> KeyMappingHelper.getBoundKeyOf(fullBrightKey));
+		context.runOnClient(client -> {
+			fullBrightKey.setKey(h);
+			com.juiceclient.ChatKeys.keys[0].setKey(h);
+			net.minecraft.client.KeyMapping.resetMapping();
+		});
+		boolean brightBefore = context.computeOnClient(client -> JuiceClient.CONFIG.fullBright);
+		context.waitTicks(25);
+		context.getInput().holdKey(ctrl);
+		context.getInput().holdKeyFor(h, 2);
+		context.getInput().releaseKey(ctrl);
+		context.waitTicks(10);
+		check(commands.size() == 2 && context.computeOnClient(client -> JuiceClient.CONFIG.fullBright) == brightBefore,
+				"Ctrl and H should send the command and leave Full Bright alone: " + commands);
+		context.getInput().holdKeyFor(h, 2);
+		context.waitTicks(10);
+		check(commands.size() == 2 && context.computeOnClient(client -> JuiceClient.CONFIG.fullBright) != brightBefore,
+				"H alone should toggle Full Bright and send nothing: " + commands);
+		context.runOnClient(client -> {
+			JuiceClient.CONFIG.fullBright = brightBefore;
+			fullBrightKey.setKey(fullBrightDefault);
+			com.juiceclient.ChatKeys.keys[0].setKey(s);
+			net.minecraft.client.KeyMapping.resetMapping();
+		});
+
+		// Put in the chat box instead, to finish first.
+		context.runOnClient(client -> JuiceClient.CONFIG.chatKeySend[0] = false);
+		context.getInput().holdKey(ctrl);
+		context.getInput().holdKeyFor(s, 2);
+		context.getInput().releaseKey(ctrl);
+		context.waitTicks(5);
+		check(context.computeOnClient(client -> client.gui.screen() instanceof net.minecraft.client.gui.screens.ChatScreen), "Type in Chat should open the chat box");
+		context.takeScreenshot("juiceclient_chat_key");
+		context.runOnClient(client -> {
+			client.gui.setScreen(null);
+			JuiceClient.CONFIG.chatKeySend[0] = true;
+			JuiceClient.CONFIG.chatKeyText[0] = "/sell";
+			com.juiceclient.ChatKeys.keys[0].setKey(InputConstants.UNKNOWN);
+			net.minecraft.client.KeyMapping.resetMapping();
+		});
 		context.waitTicks(5);
 	}
 
@@ -2983,6 +3246,24 @@ public class JuiceClientGameTest implements FabricClientGameTest {
 		net.minecraft.core.Direction up = net.minecraft.core.Direction.UP;
 		check(context.computeOnClient(client -> LavaGuard.fallBelow(client.level, client.player, under)), "Twelve blocks of air under the block stood on should be a fall");
 		check(context.computeOnClient(client -> !LavaGuard.fallBelow(client.level, client.player, new BlockPos(41, 100, 40))), "A block not stood on isn't a fall");
+
+		// The floor a few blocks ahead, facing south, is watched too; behind, to the side, too far or lower down isn't.
+		server.runCommand("fill 39 100 37 43 100 45 minecraft:netherrack");
+		server.runCommand("setblock 41 99 42 minecraft:netherrack");
+		context.waitTicks(5);
+		check(context.computeOnClient(client -> LavaGuard.fallAhead(client.level, client.player, new BlockPos(40, 100, 42))), "The floor two blocks ahead should be watched");
+		check(context.computeOnClient(client -> LavaGuard.fallAhead(client.level, client.player, new BlockPos(41, 100, 43))), "The floor ahead and a little to the side should be watched");
+		check(context.computeOnClient(client -> !LavaGuard.fallAhead(client.level, client.player, new BlockPos(40, 100, 38))), "The floor behind shouldn't be watched");
+		check(context.computeOnClient(client -> !LavaGuard.fallAhead(client.level, client.player, new BlockPos(42, 100, 40))), "The floor to the side shouldn't be watched");
+		check(context.computeOnClient(client -> !LavaGuard.fallAhead(client.level, client.player, new BlockPos(40, 100, 45))), "The floor far ahead shouldn't be watched");
+		check(context.computeOnClient(client -> !LavaGuard.fallAhead(client.level, client.player, new BlockPos(41, 99, 42))), "A block under the floor isn't the floor");
+		check(context.computeOnClient(client -> !LavaGuard.fallAhead(client.level, client.player, under)), "The block stood on is left to the check below");
+		check(context.computeOnClient(client -> LavaGuard.blocks(client, new BlockPos(40, 100, 42), up)), "Breaking the floor ahead over a drop should be stopped");
+		context.waitTicks(LavaGuard.CONFIRM_TICKS + 5);
+		server.runCommand("fill 39 99 37 43 100 45 minecraft:air");
+		server.runCommand("setblock 40 100 40 minecraft:netherrack");
+		server.runCommand("tp @a 40.5 101 40.5 0 90");
+		context.waitTicks(10);
 
 		// Held down, it stays; let go and clicked again, it breaks.
 		context.getInput().holdKeyFor(options -> options.keyAttack, 15);
@@ -3301,7 +3582,28 @@ public class JuiceClientGameTest implements FabricClientGameTest {
 		context.getInput().holdKeyFor(options -> options.keyUse, 1);
 		context.waitTicks(5);
 		check(context.computeOnClient(client -> client.player.getInventory().getSelectedSlot() == 2), "Right-clicking stone shouldn't bring out a boat");
-		server.runCommand("fill 9 96 6 13 99 11 minecraft:air");
+
+		// The top of ice takes a boat as water does, unless a block is in hand to be placed there.
+		server.runCommand("fill 9 99 6 13 99 11 minecraft:packed_ice");
+		context.waitTicks(5);
+		check(context.computeOnClient(client -> SmartTool.aimsAtIce(client.player) && !SmartTool.aimsAtWater(client.player)), "Looking down at ice should aim at ice");
+		context.getInput().holdKeyFor(options -> options.keyUse, 1);
+		context.waitTicks(5);
+		check(server.computeOnServer(minecraftServer -> !minecraftServer.overworld().getEntities(net.minecraft.world.entity.EntityTypes.BIRCH_BOAT, entity -> true).isEmpty()),
+				"Right-clicking ice should place the boat");
+		context.waitTicks(SmartTool.RETURN_DELAY_TICKS + 5);
+		check(context.computeOnClient(client -> client.player.getInventory().getSelectedSlot() == 2), "The pickaxe should be back after placing the boat on ice");
+		server.runCommand("kill @e[type=minecraft:birch_boat]");
+		server.runCommand("kill @e[type=minecraft:item]");
+		server.runCommand("item replace entity @a inventory.3 with minecraft:birch_boat");
+		server.runCommand("item replace entity @a hotbar.2 with minecraft:cobblestone 2");
+		context.waitTicks(5);
+		context.getInput().holdKeyFor(options -> options.keyUse, 1);
+		context.waitTicks(5);
+		check(context.computeOnClient(client -> client.player.getInventory().getSelectedSlot() == 2 && client.player.getInventory().getItem(2).is(Items.COBBLESTONE)),
+				"Holding a block, right-clicking ice should place the block");
+		server.runCommand("item replace entity @a hotbar.2 with minecraft:diamond_pickaxe");
+		server.runCommand("fill 9 96 6 13 103 11 minecraft:air");
 		server.runCommand("kill @e[type=minecraft:birch_boat]");
 		server.runCommand("kill @e[type=minecraft:item]");
 
@@ -5322,6 +5624,11 @@ public class JuiceClientGameTest implements FabricClientGameTest {
 			reloaded.moveSortGroup(ItemGroup.MOB_DROPS, 0);
 			reloaded.putAllHotbar = true;
 			reloaded.playerAlerts = false;
+			reloaded.playerAlertsIgnoreFriends = false;
+			reloaded.friendColor = "FF0000FF";
+			reloaded.setFriend("Steve", true);
+			reloaded.setFriend("Alex", true);
+			reloaded.setFriend("ALEX", false);
 			reloaded.putAllFilter = PutAllFilter.EXCEPT_LISTED;
 			reloaded.setPutAllItem(Items.COBBLESTONE, true);
 			reloaded.showItems = true;
@@ -5365,6 +5672,8 @@ public class JuiceClientGameTest implements FabricClientGameTest {
 					&& !withRules.playerAlerts
 					&& withRules.putAllFilter == PutAllFilter.EXCEPT_LISTED && withRules.isPutAllListed(Items.COBBLESTONE)
 					&& !withRules.isPutAllListed(Items.DIRT), "Take all settings lost on reload");
+			check(!withRules.playerAlertsIgnoreFriends && withRules.friendArgb() == 0xFF0000FF && withRules.friends().equals(List.of("Steve"))
+					&& withRules.isFriend("steve") && !withRules.isFriend("Alex"), "Friends lost on reload: " + withRules.friends());
 			check(withRules.showPlayers && !withRules.showPlayerTracers && !withRules.showLabelDistance && !withRules.showLabelCoordinates, "Player or label settings lost on reload");
 			check(!withRules.showLabels && !withRules.showBlockHighlights && withRules.fillOpacity == 40, "Label, block highlight or opacity setting lost on reload");
 			check(withRules.showHostileMobs && withRules.hostileMobArgb() == 0x12345678, "Hostile mob settings lost on reload");
@@ -5381,6 +5690,13 @@ public class JuiceClientGameTest implements FabricClientGameTest {
 			gainedCustom.rules.removeIf(rule -> rule.name.equals("Custom"));
 			gainedCustom.save();
 			check(JuiceClientConfig.load(noCustomDir).rules.stream().noneMatch(rule -> rule.name.equals("Custom")), "Deleted Custom rule came back");
+
+			// The old default blue for players turns yellow, now that friends are green; a color picked by hand stays.
+			Path oldColorDir = Files.createTempDirectory("juiceclient-config");
+			Files.writeString(oldColorDir.resolve("juiceclient.properties"), "playerColor=FF55AAFF\n");
+			check(JuiceClientConfig.load(oldColorDir).playerArgb() == 0xFFFFFF55, "The old default player color should become yellow");
+			Files.writeString(oldColorDir.resolve("juiceclient.properties"), "playerColor=FF123456\n");
+			check(JuiceClientConfig.load(oldColorDir).playerArgb() == 0xFF123456, "A chosen player color should stay");
 
 			// Every default rule has a color of its own.
 			check(BaseRule.defaults().stream().map(BaseRule::color).distinct().count() == BaseRule.defaults().size(), "Default rules share a color");

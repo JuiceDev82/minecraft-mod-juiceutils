@@ -117,7 +117,7 @@ public final class JuiceClientRenderer {
 	private List<ChunkHighlight> highlights = List.of();
 	private List<ChunkHighlight> labelled = List.of();
 	private List<BlockMark> blockMarks = List.of();
-	private List<AABB> players = List.of();
+	private List<PlayerMark> players = List.of();
 	/** The centres of the mobs traced, nearest first. */
 	private List<Vec3> tracedMobs = List.of();
 	private List<DroppedItems.ItemMark> items = List.of();
@@ -251,9 +251,9 @@ public final class JuiceClientRenderer {
 		}
 
 		// Players themselves are outlined by the game; only the tracers to them are drawn here.
-		for (AABB player : this.players) {
-			Vec3 center = player.getCenter();
-			lines.color = this.config.playerArgb() | 0xFF000000;
+		for (PlayerMark player : this.players) {
+			Vec3 center = player.box().getCenter();
+			lines.color = player.argb() | 0xFF000000;
 			lines.line(
 					lines.forward.x * TRACER_START_DISTANCE, lines.forward.y * TRACER_START_DISTANCE, lines.forward.z * TRACER_START_DISTANCE,
 					(float) (center.x - cameraState.pos.x), (float) (center.y - cameraState.pos.y), (float) (center.z - cameraState.pos.z)
@@ -371,8 +371,8 @@ public final class JuiceClientRenderer {
 			return config.hostileMobArgb() & 0xFFFFFF;
 		}
 
-		if (entity instanceof Player) {
-			return config.showPlayers && entity != Minecraft.getInstance().player ? config.playerArgb() & 0xFFFFFF : -1;
+		if (entity instanceof Player player) {
+			return config.showPlayers && entity != Minecraft.getInstance().player ? config.playerArgb(player.getGameProfile().name()) & 0xFFFFFF : -1;
 		}
 
 		JuiceClientRenderer renderer = JuiceClient.RENDERER;
@@ -569,12 +569,17 @@ public final class JuiceClientRenderer {
 		return mobs.size() > MAX_MOB_TRACERS ? List.copyOf(mobs.subList(0, MAX_MOB_TRACERS)) : mobs;
 	}
 
-	public static List<AABB> otherPlayers(ClientLevel level, @Nullable Entity self, float partialTick) {
-		List<AABB> players = new ArrayList<>();
+	/** Another player where they are this frame, in their highlight color: a friend's or anyone else's. */
+	public record PlayerMark(AABB box, int argb) {
+	}
+
+	public static List<PlayerMark> otherPlayers(ClientLevel level, @Nullable Entity self, float partialTick) {
+		List<PlayerMark> players = new ArrayList<>();
 
 		for (Player player : level.players()) {
 			if (player != self && player.isAlive()) {
-				players.add(player.getBoundingBox().move(player.getPosition(partialTick).subtract(player.position())));
+				players.add(new PlayerMark(player.getBoundingBox().move(player.getPosition(partialTick).subtract(player.position())),
+						JuiceClient.CONFIG.playerArgb(player.getGameProfile().name())));
 			}
 		}
 

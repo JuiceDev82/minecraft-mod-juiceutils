@@ -83,7 +83,7 @@ import net.minecraft.world.phys.Vec3;
  * there when placed.
  * <p>
  * So that the game doesn't stop while a big area is saved, its blocks are read a batch each tick, and the files are
- * made and written away from the game. Each save is a folder in juiceclient-areas, in pieces of at most
+ * made and written away from the game. Each copy is a folder in juiceclient-world-copies, in pieces of at most
  * {@link #PIECE} blocks each way, named by where they start, with area.nbt saying where the player stood. Each piece
  * can be placed with /place template too, at that offset.
  */
@@ -133,7 +133,7 @@ public final class AreaSave {
 			return InteractionResult.PASS;
 		});
 		ClientCommandRegistrationCallback.EVENT.register((dispatcher, buildContext) -> {
-			dispatcher.register(ClientCommands.literal("savearea")
+			dispatcher.register(ClientCommands.literal("copyworld")
 					.executes(context -> {
 						JuiceClientConfig config = JuiceClient.CONFIG;
 						return saveCommand(context, config.saveAreaRadius, config.saveAreaBelow, config.saveAreaAbove, config.saveAreaFullHeight);
@@ -151,7 +151,7 @@ public final class AreaSave {
 									.then(ClientCommands.argument("above", IntegerArgumentType.integer(0, MAX_HEIGHT))
 											.executes(context -> saveCommand(context, IntegerArgumentType.getInteger(context, "radius"),
 													IntegerArgumentType.getInteger(context, "below"), IntegerArgumentType.getInteger(context, "above"), false))))));
-			dispatcher.register(ClientCommands.literal("loadarea")
+			dispatcher.register(ClientCommands.literal("pasteworld")
 					.then(ClientCommands.argument("name", StringArgumentType.word())
 							.suggests((context, builder) -> {
 								for (Path area : list()) {
@@ -667,8 +667,20 @@ public final class AreaSave {
 		return Component.translatable("message.juiceclient.area.loaded", Component.literal(name(area)).withStyle(ChatFormatting.YELLOW), count);
 	}
 
+	/** Where copies go: the folder they went in before World Copy had its name is moved there. */
 	public static Path folder() {
-		return FabricLoader.getInstance().getGameDir().resolve("juiceclient-areas");
+		Path folder = FabricLoader.getInstance().getGameDir().resolve("juiceclient-world-copies");
+		Path old = FabricLoader.getInstance().getGameDir().resolve("juiceclient-areas");
+
+		if (Files.isDirectory(old) && !Files.exists(folder)) {
+			try {
+				Files.move(old, folder);
+			} catch (IOException e) {
+				JuiceClient.LOGGER.warn("Couldn't move {} to {}", old, folder, e);
+			}
+		}
+
+		return folder;
 	}
 
 	/** The saved areas, newest first: folders of pieces, and single files from before. */

@@ -405,7 +405,17 @@ public class JuiceClientConfigScreen extends OptionsSubScreen {
 						OptionInstance.cachedConstantTooltip(Component.translatable("options.juiceclient.logoutSpots.tooltip")), config.logoutSpots,
 						value -> config.logoutSpots = value)
 		);
+		this.list.addSmall(
+				Button.builder(
+						Component.translatable("options.juiceclient.friends", config.friends().size()),
+						button -> this.minecraft.gui.setScreen(new FriendsScreen(this))
+				).tooltip(Tooltip.create(Component.translatable("options.juiceclient.friends.tooltip"))).build(),
+				OptionInstance.createBoolean("options.juiceclient.playerAlertsIgnoreFriends",
+						OptionInstance.cachedConstantTooltip(Component.translatable("options.juiceclient.playerAlertsIgnoreFriends.tooltip")),
+						config.playerAlertsIgnoreFriends, value -> config.playerAlertsIgnoreFriends = value).createButton(this.minecraft.options)
+		);
 		addColorField(this.list, this.font, "options.juiceclient.playerColor", config.playerColor, value -> config.playerColor = value);
+		addColorField(this.list, this.font, "options.juiceclient.friendColor", config.friendColor, value -> config.friendColor = value);
 
 		this.addSection("options.juiceclient.section.enemyInfo");
 		this.list.addSmall(
@@ -740,6 +750,12 @@ public class JuiceClientConfigScreen extends OptionsSubScreen {
 		this.list.addBig(OptionInstance.createBoolean("options.juiceclient.armorStatus",
 				OptionInstance.cachedConstantTooltip(Component.translatable("options.juiceclient.armorStatus.tooltip")), config.armorStatus,
 				value -> config.armorStatus = value));
+		this.list.addBig(OptionInstance.createBoolean("options.juiceclient.enchantDescriptions",
+				OptionInstance.cachedConstantTooltip(Component.translatable("options.juiceclient.enchantDescriptions.tooltip")), config.enchantDescriptions,
+				value -> config.enchantDescriptions = value));
+		this.list.addBig(OptionInstance.createBoolean("options.juiceclient.mapPreview",
+				OptionInstance.cachedConstantTooltip(Component.translatable("options.juiceclient.mapPreview.tooltip")), config.mapPreview,
+				value -> config.mapPreview = value));
 		this.list.addBig(OptionInstance.createBoolean("options.juiceclient.fullBright",
 				OptionInstance.cachedConstantTooltip(Component.translatable("options.juiceclient.fullBright.tooltip")), config.fullBright,
 				value -> config.fullBright = value));
@@ -788,6 +804,32 @@ public class JuiceClientConfigScreen extends OptionsSubScreen {
 						value -> config.chatStack = value),
 				OptionInstance.createBoolean("options.juiceclient.chatTimestamps", config.chatTimestamps, value -> config.chatTimestamps = value)
 		);
+		this.addSubsection("options.juiceclient.subsection.chatKeys");
+		this.list.addSmall(
+				OptionInstance.createBoolean("options.juiceclient.chatKeys",
+						OptionInstance.cachedConstantTooltip(Component.translatable("options.juiceclient.chatKeys.tooltip")), config.chatKeys,
+						value -> config.chatKeys = value),
+				OptionInstance.createBoolean("options.juiceclient.chatKeysCtrl",
+						OptionInstance.cachedConstantTooltip(Component.translatable("options.juiceclient.chatKeysCtrl.tooltip")), config.chatKeysCtrl,
+						value -> config.chatKeysCtrl = value)
+		);
+
+		for (int i = 0; i < ChatKeys.COUNT; i++) {
+			int slot = i;
+			KeyMapping mapping = ChatKeys.keys[i];
+			Component label = Component.translatable("options.juiceclient.chatKey", i + 1).append("  ").append(sectionKeyLabel(mapping));
+			EditBox text = new EditBox(this.font, 150, 20, label);
+			text.setMaxLength(256);
+			text.setValue(config.chatKeyText[i]);
+			text.setHint(Component.translatable("options.juiceclient.chatKey.hint").withStyle(EditBox.SEARCH_HINT_STYLE));
+			text.setResponder(value -> config.chatKeyText[slot] = value);
+			this.list.addHeader(label);
+			this.list.addSmall(text, CycleButton.booleanBuilder(Component.translatable("options.juiceclient.chatKey.send"),
+							Component.translatable("options.juiceclient.chatKey.type"), config.chatKeySend[i])
+					.withTooltip(value -> Tooltip.create(Component.translatable(value ? "options.juiceclient.chatKey.send.tooltip" : "options.juiceclient.chatKey.type.tooltip")))
+					.displayOnlyValue()
+					.create(Component.translatable("options.juiceclient.chatKey.mode"), (button, value) -> config.chatKeySend[slot] = value));
+		}
 
 		this.addSection("options.juiceclient.section.sounds");
 		this.list.addSmall(

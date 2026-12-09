@@ -78,15 +78,17 @@ public class JuiceClient implements ClientModInitializer {
 				&& client.gui.screen() == null && InputConstants.isKeyDown(client.getWindow(), key.getValue());
 		boolean pressed = down && !xrayKeyWasDown;
 		xrayKeyWasDown = down;
-		return clicked || pressed;
+		return (clicked || pressed) && !ChatKeys.claims(client, mapping);
 	}
 
 	@Override
 	public void onInitializeClient() {
 		SettingsTransfer.migrateOldName();
 		KeyBackup.restoreIfDropped();
-		TrapDump.register();
 		AreaSave.register();
+		Friends.register();
+		EnchantDescriptions.register();
+		MapPreview.register();
 		ClientChunkEvents.CHUNK_LOAD.register(TRACKER::chunkLoaded);
 		ClientChunkEvents.CHUNK_UNLOAD.register(TRACKER::chunkUnloaded);
 		ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> TRACKER.clear());
@@ -161,6 +163,15 @@ public class JuiceClient implements ClientModInitializer {
 				category
 		));
 
+		KeyMapping hotbarSwapKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(
+				"key.juiceclient.hotbarSwap",
+				InputConstants.Type.KEYSYM,
+				InputConstants.UNKNOWN.getValue(),
+				category
+		));
+
+		ChatKeys.register(category);
+
 		java.util.Map<SectionToggle, KeyMapping> sectionKeys = new java.util.EnumMap<>(SectionToggle.class);
 
 		for (SectionToggle section : SectionToggle.values()) {
@@ -178,6 +189,9 @@ public class JuiceClient implements ClientModInitializer {
 		});
 		ClientTickEvents.START_CLIENT_TICK.register(FreeLook::tick);
 		ClientTickEvents.END_CLIENT_TICK.register(client -> {
+			// Ctrl and a key a chat key has: the chat key's, not the other key's on it.
+			ChatKeys.dropClaimed(client);
+
 			while (freeLookKey.consumeClick()) {
 				FreeLook.toggle(client);
 
@@ -211,6 +225,7 @@ public class JuiceClient implements ClientModInitializer {
 			SmartTool.tick(client);
 			LavaGuard.tick(client);
 			HotbarFill.tick(client);
+			HotbarSwap.tick(client);
 			HeldUse.tick(client);
 			TakeAll.tick(client);
 			Sorter.tick(client);
@@ -225,6 +240,7 @@ public class JuiceClient implements ClientModInitializer {
 			LOGOUT_SPOTS.tick(client);
 			TRAP_ESP.tick(client);
 			AreaSave.tick(client);
+			ChatKeys.tick(client);
 			Zoom.tick(client);
 
 			while (fullBrightKey.consumeClick()) {
@@ -258,6 +274,10 @@ public class JuiceClient implements ClientModInitializer {
 
 			while (elytraSwapKey.consumeClick()) {
 				ElytraSwap.press(client);
+			}
+
+			while (hotbarSwapKey.consumeClick()) {
+				HotbarSwap.press(client);
 			}
 
 			while (toggleKey.consumeClick()) {

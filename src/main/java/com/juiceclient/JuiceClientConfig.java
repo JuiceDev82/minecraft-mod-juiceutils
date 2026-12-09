@@ -48,6 +48,8 @@ public final class JuiceClientConfig {
 	public static final int MAX_SORT_DELAY = 10;
 	public static final int MAX_HOTBAR_FILL_DELAY = 100;
 	public static final int HOTBAR_SLOTS = 9;
+	public static final int BAR_A = 0;
+	public static final int BAR_B = 1;
 	public static final int MIN_NAME_TAG_RANGE = 8;
 	public static final int MAX_NAME_TAG_RANGE = 64;
 	public static final int MAX_MOB_WARNING_DISTANCE = 32;
@@ -154,6 +156,8 @@ public final class JuiceClientConfig {
 	public boolean showPlayerTracers = true;
 	/** Says above the hotbar when another player comes into range or leaves it. */
 	public boolean playerAlerts = true;
+	/** Leaves friends out of the player range alerts. */
+	public boolean playerAlertsIgnoreFriends = true;
 	public boolean xrayEnabled = false;
 	public boolean smartTool = true;
 	/** Shows where a held throwable, a drawn bow or a loaded crossbow would land. */
@@ -166,6 +170,8 @@ public final class JuiceClientConfig {
 	public boolean stackBossBars = true;
 	/** Worn armor shown beside the hotbar with how much durability is left, in place of the armor bar. */
 	public boolean armorStatus = true;
+	public boolean enchantDescriptions = true;
+	public boolean mapPreview = true;
 	/** Everything lit as if in daylight, with no darkness from effects. */
 	public boolean fullBright = false;
 	/** Ticks of mining before the tool is switched, so that a misclick doesn't switch it. */
@@ -179,10 +185,15 @@ public final class JuiceClientConfig {
 	public boolean hotbarFill = true;
 	/** Ticks an assigned slot stays empty before it's filled. */
 	public int hotbarFillDelay = 20;
-	/** What each hotbar slot is kept filled with. */
+	/** What each hotbar slot is kept filled with, on bar A. */
 	public HotbarSlotKind[] hotbarSlotKinds = defaultHotbarSlotKinds();
 	/** For a slot of {@link HotbarSlotKind#ITEM}, the id of the item, otherwise empty. */
 	public String[] hotbarSlotItems = defaultHotbarSlotItems();
+	/** The same for bar B, which the Hotbar Swap key switches to and back. */
+	public HotbarSlotKind[] hotbarSlotKindsB = defaultHotbarSlotKinds();
+	public String[] hotbarSlotItemsB = defaultHotbarSlotItems();
+	/** The bar in use, {@link #BAR_A} or {@link #BAR_B}: the one Hotbar Fill keeps filled. */
+	public int hotbarBar = BAR_A;
 	public boolean autoEat = true;
 	/** Whether food from the rest of the inventory is moved into the hotbar once the hotbar has none. */
 	public boolean autoEatResupply = true;
@@ -232,7 +243,9 @@ public final class JuiceClientConfig {
 	/** Percent. Each rule's color fills its highlight at this opacity, and more for busier chunks. */
 	public int fillOpacity = 9;
 	public String hostileMobColor = "FFFF3333";
-	public String playerColor = "FF55AAFF";
+	/** Players who aren't friends. */
+	public String playerColor = "FFFFFF55";
+	public String friendColor = "FF55FF55";
 	/** Draws a tracer to every mob of a type in {@link #mobTracerIds}. */
 	public boolean mobTracers = true;
 	public String mobTracerColor = "FFFF0000";
@@ -277,6 +290,12 @@ public final class JuiceClientConfig {
 	/** A message repeated straight after itself shows once, with a count. */
 	public boolean chatStack = true;
 	public boolean chatTimestamps = false;
+	public boolean chatKeys = true;
+	/** Whether the chat keys only work with Ctrl held, as Ctrl and the key. */
+	public boolean chatKeysCtrl = true;
+	/** What each chat key writes, and whether it's sent straight away rather than put in the chat box. */
+	public final String[] chatKeyText = {"/sell", "", "", "", ""};
+	public final boolean[] chatKeySend = {true, true, true, true, true};
 	/** Sounds in {@link #mutedSoundIds} aren't played. */
 	public boolean soundMute = true;
 	// Kept as ids so that entries from a temporarily removed mod aren't lost.
@@ -296,6 +315,8 @@ public final class JuiceClientConfig {
 	private TreeSet<String> nameTagEntityIds = new TreeSet<>();
 	private TreeSet<String> nameTagBlockIds = new TreeSet<>();
 	private TreeSet<String> mutedSoundIds = new TreeSet<>();
+	/** Player names, matched ignoring case. */
+	private TreeSet<String> friends = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
 	// Only read when importing the old JSON file, where tracerMode didn't exist yet.
 	@SerializedName("tracerPerSource")
 	private Boolean legacyTracerPerSource;
@@ -317,6 +338,7 @@ public final class JuiceClientConfig {
 	private transient boolean rulesDirty;
 	private transient int hostileMobArgb;
 	private transient int playerArgb;
+	private transient int friendArgb;
 	private transient int itemArgb;
 	private transient int trajectoryArgb;
 	private transient int trapEspArgb;
@@ -385,6 +407,7 @@ public final class JuiceClientConfig {
 		config.showPlayers = Boolean.parseBoolean(properties.getProperty("showPlayers", String.valueOf(config.showPlayers)));
 		config.showPlayerTracers = Boolean.parseBoolean(properties.getProperty("showPlayerTracers", String.valueOf(config.showPlayerTracers)));
 		config.playerAlerts = Boolean.parseBoolean(properties.getProperty("playerAlerts", String.valueOf(config.playerAlerts)));
+		config.playerAlertsIgnoreFriends = Boolean.parseBoolean(properties.getProperty("playerAlertsIgnoreFriends", String.valueOf(config.playerAlertsIgnoreFriends)));
 		config.showHostileMobs = Boolean.parseBoolean(properties.getProperty("showHostileMobs", String.valueOf(config.showHostileMobs)));
 		config.mobWarning = Boolean.parseBoolean(properties.getProperty("mobWarning", String.valueOf(config.mobWarning)));
 		config.showItems = Boolean.parseBoolean(properties.getProperty("showItems", String.valueOf(config.showItems)));
@@ -405,6 +428,8 @@ public final class JuiceClientConfig {
 		config.trajectoryColor = properties.getProperty("trajectoryColor", config.trajectoryColor);
 		config.stackBossBars = Boolean.parseBoolean(properties.getProperty("stackBossBars", String.valueOf(config.stackBossBars)));
 		config.armorStatus = Boolean.parseBoolean(properties.getProperty("armorStatus", String.valueOf(config.armorStatus)));
+		config.enchantDescriptions = Boolean.parseBoolean(properties.getProperty("enchantDescriptions", String.valueOf(config.enchantDescriptions)));
+		config.mapPreview = Boolean.parseBoolean(properties.getProperty("mapPreview", String.valueOf(config.mapPreview)));
 		config.fullBright = Boolean.parseBoolean(properties.getProperty("fullBright", String.valueOf(config.fullBright)));
 		config.rightClickActivate = Boolean.parseBoolean(properties.getProperty("rightClickActivate", String.valueOf(config.rightClickActivate)));
 		config.lavaGuard = Boolean.parseBoolean(properties.getProperty("lavaGuard", String.valueOf(config.lavaGuard)));
@@ -413,8 +438,11 @@ public final class JuiceClientConfig {
 		config.hotbarFillDelay = Mth.clamp(readInt(properties, "hotbarFillDelay", config.hotbarFillDelay), 0, MAX_HOTBAR_FILL_DELAY);
 
 		for (int slot = 0; slot < HOTBAR_SLOTS; slot++) {
-			config.setHotbarSlot(slot, properties.getProperty("hotbarSlot" + (slot + 1), ""));
+			config.setHotbarSlot(BAR_A, slot, properties.getProperty("hotbarSlot" + (slot + 1), ""));
+			config.setHotbarSlot(BAR_B, slot, properties.getProperty("hotbarSlotB" + (slot + 1), ""));
 		}
+
+		config.hotbarBar = "B".equals(properties.getProperty("hotbarBar", "A")) ? BAR_B : BAR_A;
 		config.smartToolDelay = Mth.clamp(readInt(properties, "smartToolDelay", config.smartToolDelay), 0, MAX_SMART_TOOL_DELAY);
 		config.autoEat = Boolean.parseBoolean(properties.getProperty("autoEat", String.valueOf(config.autoEat)));
 		config.takeAll = Boolean.parseBoolean(properties.getProperty("takeAll", String.valueOf(config.takeAll)));
@@ -481,6 +509,19 @@ public final class JuiceClientConfig {
 		config.hostileMobColor = properties.getProperty("hostileMobColor", config.hostileMobColor);
 		config.playerColor = properties.getProperty("playerColor", config.playerColor);
 
+		// The old default blue gives way to yellow, now that friends are green; a color picked by hand stays.
+		if (config.playerColor.equalsIgnoreCase("FF55AAFF")) {
+			config.playerColor = "FFFFFF55";
+		}
+
+		config.friendColor = properties.getProperty("friendColor", config.friendColor);
+
+		for (String friend : properties.getProperty("friends", "").split(",")) {
+			if (!friend.isBlank()) {
+				config.friends.add(friend.trim());
+			}
+		}
+
 		try {
 			config.lineWidth = Float.parseFloat(properties.getProperty("lineWidth", String.valueOf(config.lineWidth)));
 		} catch (NumberFormatException e) {
@@ -509,6 +550,13 @@ public final class JuiceClientConfig {
 		config.chatFilterWords = properties.getProperty("chatFilterWords", config.chatFilterWords);
 		config.chatStack = Boolean.parseBoolean(properties.getProperty("chatStack", String.valueOf(config.chatStack)));
 		config.chatTimestamps = Boolean.parseBoolean(properties.getProperty("chatTimestamps", String.valueOf(config.chatTimestamps)));
+		config.chatKeys = Boolean.parseBoolean(properties.getProperty("chatKeys", String.valueOf(config.chatKeys)));
+		config.chatKeysCtrl = Boolean.parseBoolean(properties.getProperty("chatKeysCtrl", String.valueOf(config.chatKeysCtrl)));
+
+		for (int i = 0; i < ChatKeys.COUNT; i++) {
+			config.chatKeyText[i] = properties.getProperty("chatKey" + (i + 1) + "Text", config.chatKeyText[i]);
+			config.chatKeySend[i] = Boolean.parseBoolean(properties.getProperty("chatKey" + (i + 1) + "Send", String.valueOf(config.chatKeySend[i])));
+		}
 		config.soundMute = Boolean.parseBoolean(properties.getProperty("soundMute", String.valueOf(config.soundMute)));
 		readIds(properties.getProperty("mutedSounds", ""), config.mutedSoundIds);
 
@@ -705,6 +753,7 @@ public final class JuiceClientConfig {
 		properties.setProperty("showPlayers", String.valueOf(this.showPlayers));
 		properties.setProperty("showPlayerTracers", String.valueOf(this.showPlayerTracers));
 		properties.setProperty("playerAlerts", String.valueOf(this.playerAlerts));
+		properties.setProperty("playerAlertsIgnoreFriends", String.valueOf(this.playerAlertsIgnoreFriends));
 		properties.setProperty("showHostileMobs", String.valueOf(this.showHostileMobs));
 		properties.setProperty("mobWarning", String.valueOf(this.mobWarning));
 		properties.setProperty("showItems", String.valueOf(this.showItems));
@@ -720,6 +769,8 @@ public final class JuiceClientConfig {
 		properties.setProperty("trajectoryColor", this.trajectoryColor);
 		properties.setProperty("stackBossBars", String.valueOf(this.stackBossBars));
 		properties.setProperty("armorStatus", String.valueOf(this.armorStatus));
+		properties.setProperty("enchantDescriptions", String.valueOf(this.enchantDescriptions));
+		properties.setProperty("mapPreview", String.valueOf(this.mapPreview));
 		properties.setProperty("fullBright", String.valueOf(this.fullBright));
 		properties.setProperty("smartToolDelay", String.valueOf(this.smartToolDelay));
 		properties.setProperty("rightClickActivate", String.valueOf(this.rightClickActivate));
@@ -729,8 +780,11 @@ public final class JuiceClientConfig {
 		properties.setProperty("hotbarFillDelay", String.valueOf(this.hotbarFillDelay));
 
 		for (int slot = 0; slot < HOTBAR_SLOTS; slot++) {
-			properties.setProperty("hotbarSlot" + (slot + 1), this.hotbarSlotValue(slot));
+			properties.setProperty("hotbarSlot" + (slot + 1), this.hotbarSlotValue(BAR_A, slot));
+			properties.setProperty("hotbarSlotB" + (slot + 1), this.hotbarSlotValue(BAR_B, slot));
 		}
+
+		properties.setProperty("hotbarBar", this.hotbarBar == BAR_B ? "B" : "A");
 		properties.setProperty("autoEat", String.valueOf(this.autoEat));
 		properties.setProperty("quickUseAction", this.quickUseAction.name());
 		properties.setProperty("takeAll", String.valueOf(this.takeAll));
@@ -774,6 +828,8 @@ public final class JuiceClientConfig {
 		properties.setProperty("fillOpacity", String.valueOf(this.fillOpacity));
 		properties.setProperty("hostileMobColor", this.hostileMobColor);
 		properties.setProperty("playerColor", this.playerColor);
+		properties.setProperty("friendColor", this.friendColor);
+		properties.setProperty("friends", String.join(",", this.friends));
 		properties.setProperty("lineWidth", String.valueOf(this.lineWidth));
 		properties.setProperty("labelSize", String.valueOf(this.labelSize));
 		properties.setProperty("freeLookSpeed", String.valueOf(this.freeLookSpeed));
@@ -798,6 +854,13 @@ public final class JuiceClientConfig {
 		properties.setProperty("chatFilterWords", this.chatFilterWords);
 		properties.setProperty("chatStack", String.valueOf(this.chatStack));
 		properties.setProperty("chatTimestamps", String.valueOf(this.chatTimestamps));
+		properties.setProperty("chatKeys", String.valueOf(this.chatKeys));
+		properties.setProperty("chatKeysCtrl", String.valueOf(this.chatKeysCtrl));
+
+		for (int i = 0; i < ChatKeys.COUNT; i++) {
+			properties.setProperty("chatKey" + (i + 1) + "Text", this.chatKeyText[i]);
+			properties.setProperty("chatKey" + (i + 1) + "Send", String.valueOf(this.chatKeySend[i]));
+		}
 		properties.setProperty("soundMute", String.valueOf(this.soundMute));
 		properties.setProperty("mutedSounds", String.join(",", this.mutedSoundIds));
 		properties.setProperty("excludedBlocks", String.join(",", this.excludedBlocks));
@@ -841,26 +904,52 @@ public final class JuiceClientConfig {
 		return items;
 	}
 
-	public boolean hasHotbarSlots() {
-		return java.util.Arrays.stream(this.hotbarSlotKinds).anyMatch(kind -> kind != HotbarSlotKind.NONE);
+	private HotbarSlotKind[] kinds(int bar) {
+		return bar == BAR_B ? this.hotbarSlotKindsB : this.hotbarSlotKinds;
 	}
 
+	private String[] items(int bar) {
+		return bar == BAR_B ? this.hotbarSlotItemsB : this.hotbarSlotItems;
+	}
+
+	/** Whether any slot of the bar in use is assigned. */
+	public boolean hasHotbarSlots() {
+		return this.hasHotbarSlots(this.hotbarBar);
+	}
+
+	public boolean hasHotbarSlots(int bar) {
+		return java.util.Arrays.stream(this.kinds(bar)).anyMatch(kind -> kind != HotbarSlotKind.NONE);
+	}
+
+	/** What the slot is kept filled with on the bar in use. */
 	public HotbarSlotKind hotbarSlotKind(int slot) {
-		return slot >= 0 && slot < HOTBAR_SLOTS ? this.hotbarSlotKinds[slot] : HotbarSlotKind.NONE;
+		return this.hotbarSlotKind(this.hotbarBar, slot);
+	}
+
+	public HotbarSlotKind hotbarSlotKind(int bar, int slot) {
+		return slot >= 0 && slot < HOTBAR_SLOTS ? this.kinds(bar)[slot] : HotbarSlotKind.NONE;
 	}
 
 	/** The item chosen for a slot of {@link HotbarSlotKind#ITEM}, or null when it has none or it's no longer in the game. */
 	public net.minecraft.world.item.@org.jspecify.annotations.Nullable Item hotbarSlotItem(int slot) {
-		net.minecraft.resources.Identifier id = net.minecraft.resources.Identifier.tryParse(this.hotbarSlotItems[slot]);
+		return this.hotbarSlotItem(this.hotbarBar, slot);
+	}
+
+	public net.minecraft.world.item.@org.jspecify.annotations.Nullable Item hotbarSlotItem(int bar, int slot) {
+		net.minecraft.resources.Identifier id = net.minecraft.resources.Identifier.tryParse(this.items(bar)[slot]);
 		return id == null ? null : net.minecraft.core.registries.BuiltInRegistries.ITEM.getOptional(id).orElse(null);
 	}
 
-	/** Whether the stack is what this hotbar slot is kept filled with. */
+	/** Whether the stack is what this hotbar slot is kept filled with, on the bar in use. */
 	public boolean hotbarSlotMatches(int slot, net.minecraft.world.item.ItemStack stack) {
-		HotbarSlotKind kind = this.hotbarSlotKind(slot);
+		return this.hotbarSlotMatches(this.hotbarBar, slot, stack);
+	}
+
+	public boolean hotbarSlotMatches(int bar, int slot, net.minecraft.world.item.ItemStack stack) {
+		HotbarSlotKind kind = this.hotbarSlotKind(bar, slot);
 
 		if (kind == HotbarSlotKind.ITEM) {
-			net.minecraft.world.item.Item item = this.hotbarSlotItem(slot);
+			net.minecraft.world.item.Item item = this.hotbarSlotItem(bar, slot);
 			return item != null && !stack.isEmpty() && stack.is(item);
 		}
 
@@ -868,38 +957,48 @@ public final class JuiceClientConfig {
 	}
 
 	public void setHotbarSlotKind(int slot, HotbarSlotKind kind) {
-		this.hotbarSlotKinds[slot] = kind;
+		this.setHotbarSlotKind(this.hotbarBar, slot, kind);
+	}
+
+	public void setHotbarSlotKind(int bar, int slot, HotbarSlotKind kind) {
+		this.kinds(bar)[slot] = kind;
 	}
 
 	public void setHotbarSlotItem(int slot, net.minecraft.world.item.Item item) {
-		this.hotbarSlotKinds[slot] = HotbarSlotKind.ITEM;
-		this.hotbarSlotItems[slot] = net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(item).toString();
+		this.setHotbarSlotItem(this.hotbarBar, slot, item);
+	}
+
+	public void setHotbarSlotItem(int bar, int slot, net.minecraft.world.item.Item item) {
+		this.kinds(bar)[slot] = HotbarSlotKind.ITEM;
+		this.items(bar)[slot] = net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(item).toString();
 	}
 
 	/** As saved: empty, a kind such as {@code sword}, or {@code item:} and an item id. */
-	private String hotbarSlotValue(int slot) {
-		HotbarSlotKind kind = this.hotbarSlotKinds[slot];
+	private String hotbarSlotValue(int bar, int slot) {
+		HotbarSlotKind kind = this.kinds(bar)[slot];
 
 		if (kind == HotbarSlotKind.ITEM) {
-			return "item:" + this.hotbarSlotItems[slot];
+			return "item:" + this.items(bar)[slot];
 		}
 
 		return kind == HotbarSlotKind.NONE ? "" : kind.name().toLowerCase(java.util.Locale.ROOT);
 	}
 
-	private void setHotbarSlot(int slot, String value) {
-		this.hotbarSlotKinds[slot] = HotbarSlotKind.NONE;
-		this.hotbarSlotItems[slot] = "";
+	private void setHotbarSlot(int bar, int slot, String value) {
+		HotbarSlotKind[] kinds = this.kinds(bar);
+		String[] items = this.items(bar);
+		kinds[slot] = HotbarSlotKind.NONE;
+		items[slot] = "";
 
 		if (value.startsWith("item:")) {
-			this.hotbarSlotKinds[slot] = HotbarSlotKind.ITEM;
-			this.hotbarSlotItems[slot] = value.substring("item:".length());
+			kinds[slot] = HotbarSlotKind.ITEM;
+			items[slot] = value.substring("item:".length());
 			return;
 		}
 
 		for (HotbarSlotKind kind : HotbarSlotKind.values()) {
 			if (kind != HotbarSlotKind.ITEM && kind.name().equalsIgnoreCase(value)) {
-				this.hotbarSlotKinds[slot] = kind;
+				kinds[slot] = kind;
 			}
 		}
 	}
@@ -934,7 +1033,8 @@ public final class JuiceClientConfig {
 
 	public void refreshColors() {
 		this.hostileMobArgb = parseColor(this.hostileMobColor, 0xFFFF3333);
-		this.playerArgb = parseColor(this.playerColor, 0xFF55AAFF);
+		this.playerArgb = parseColor(this.playerColor, 0xFFFFFF55);
+		this.friendArgb = parseColor(this.friendColor, 0xFF55FF55);
 		this.mobTracerArgb = parseColor(this.mobTracerColor, 0xFFFF0000);
 		this.itemArgb = parseColor(this.itemColor, 0xFFFFCC33);
 		this.trajectoryArgb = parseColor(this.trajectoryColor, 0xFFFFFFFF);
@@ -959,6 +1059,29 @@ public final class JuiceClientConfig {
 
 	public int playerArgb() {
 		return this.playerArgb;
+	}
+
+	public int friendArgb() {
+		return this.friendArgb;
+	}
+
+	/** The highlight color for another player: green for a friend, yellow for anyone else, by default. */
+	public int playerArgb(String name) {
+		return this.isFriend(name) ? this.friendArgb : this.playerArgb;
+	}
+
+	public boolean isFriend(String name) {
+		return this.friends.contains(name);
+	}
+
+	/** Adds or removes a friend by name; returns whether the list changed. */
+	public boolean setFriend(String name, boolean friend) {
+		return friend ? this.friends.add(name) : this.friends.remove(name);
+	}
+
+	/** The friends, sorted by name. */
+	public List<String> friends() {
+		return List.copyOf(this.friends);
 	}
 
 	public int mobTracerArgb() {
