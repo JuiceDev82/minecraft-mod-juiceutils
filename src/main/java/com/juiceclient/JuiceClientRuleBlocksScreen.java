@@ -39,11 +39,18 @@ public class JuiceClientRuleBlocksScreen extends BlockListScreen {
 	}
 
 	@Override
+	protected List<Choice<List<Block>>> choices() {
+		return onOrOff(IN_RULE, NOT_IN_RULE, this::set);
+	}
+
+	private void set(List<Block> group, boolean value) {
+		group.forEach(block -> this.rule.setBlock(block, value));
+		JuiceClient.CONFIG.markRulesChanged();
+	}
+
+	@Override
 	protected AbstractWidget createRow(Component name, List<Block> group) {
-		return CycleButton.booleanBuilder(IN_RULE, NOT_IN_RULE, isChosen(this.rule, group)).create(name, (button, value) -> {
-			group.forEach(block -> this.rule.setBlock(block, value));
-			JuiceClient.CONFIG.markRulesChanged();
-		});
+		return CycleButton.booleanBuilder(IN_RULE, NOT_IN_RULE, isChosen(this.rule, group)).create(name, (button, value) -> this.set(group, value));
 	}
 
 	@Override

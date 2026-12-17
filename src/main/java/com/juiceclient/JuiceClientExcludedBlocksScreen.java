@@ -40,13 +40,20 @@ public class JuiceClientExcludedBlocksScreen extends BlockListScreen {
 	}
 
 	@Override
+	protected List<Choice<List<Block>>> choices() {
+		return onOrOff(EXCLUDED, TRACKED, this::set);
+	}
+
+	private void set(List<Block> group, boolean value) {
+		group.forEach(block -> JuiceClient.CONFIG.setExcluded(block, value));
+		this.changed = true;
+	}
+
+	@Override
 	protected AbstractWidget createRow(Component name, List<Block> group) {
 		JuiceClientConfig config = JuiceClient.CONFIG;
 		boolean excluded = group.stream().allMatch(config::isExcluded);
-		return CycleButton.booleanBuilder(EXCLUDED, TRACKED, excluded).create(name, (button, value) -> {
-			group.forEach(block -> config.setExcluded(block, value));
-			this.changed = true;
-		});
+		return CycleButton.booleanBuilder(EXCLUDED, TRACKED, excluded).create(name, (button, value) -> this.set(group, value));
 	}
 
 	@Override

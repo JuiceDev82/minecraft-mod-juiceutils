@@ -109,6 +109,7 @@ public final class ModuleSplash {
 		addIf(mobs, config.mobTracers && config.hasMobTracers(), Component.translatable("options.juiceclient.mobTracers"));
 		addIf(mobs, config.showPlayers, Component.translatable(config.showPlayerTracers ? "options.juiceclient.splash.playersAndTracers" : "options.juiceclient.showPlayers"));
 		addIf(mobs, config.playerAlerts, Component.translatable("options.juiceclient.playerAlerts"));
+		addIf(mobs, config.autoLogout, Component.translatable("options.juiceclient.autoLogout"));
 		addIf(mobs, config.logoutSpots, Component.translatable("options.juiceclient.logoutSpots"));
 		addIf(mobs, config.trapEsp, Component.translatable("options.juiceclient.trapEsp"));
 		addIf(mobs, config.enemyInfo && (config.enemyInfoPlayers || config.enemyInfoMobs), Component.translatable("options.juiceclient.enemyInfo"));
@@ -147,6 +148,7 @@ public final class ModuleSplash {
 		addIf(tools, config.trajectories, Component.translatable("options.juiceclient.trajectories"));
 		addIf(tools, config.autoClutch, Component.translatable("options.juiceclient.autoClutch"));
 		addIf(tools, config.elytraSwap, Component.translatable("options.juiceclient.elytraSwap"));
+		addIf(tools, config.autoSwim, Component.translatable("options.juiceclient.autoSwim"));
 		addGroup(groups, "tools", tools, ChatFormatting.GREEN);
 
 		return groups;

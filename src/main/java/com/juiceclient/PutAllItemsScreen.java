@@ -54,6 +54,11 @@ public class PutAllItemsScreen extends SearchListScreen<Item> {
 	}
 
 	@Override
+	protected List<Choice<Item>> choices() {
+		return onOrOff(LISTED, NOT_LISTED, JuiceClient.CONFIG::setPutAllItem);
+	}
+
+	@Override
 	protected AbstractWidget createRow(Component name, Item item) {
 		return CycleButton.booleanBuilder(LISTED, NOT_LISTED, JuiceClient.CONFIG.isPutAllListed(item))
 				.create(name, (button, value) -> JuiceClient.CONFIG.setPutAllItem(item, value));

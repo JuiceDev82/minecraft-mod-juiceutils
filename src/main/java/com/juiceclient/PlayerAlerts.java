@@ -46,7 +46,7 @@ public final class PlayerAlerts {
 		Map<UUID, String> now = new LinkedHashMap<>();
 
 		for (Player player : client.level.players()) {
-			if (player != self && player.getUUID().version() != NPC_UUID_VERSION
+			if (isOtherPlayer(player, self)
 					&& !(config.playerAlertsIgnoreFriends && config.isFriend(player.getGameProfile().name()))) {
 				now.put(player.getUUID(), player.getName().getString());
 			}
@@ -67,6 +67,11 @@ public final class PlayerAlerts {
 			// Higher for arriving, lower for only leaving, so they can be told apart without looking.
 			client.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.NOTE_BLOCK_BELL.value(), someoneArrived ? ARRIVE_PITCH : LEAVE_PITCH, 0.6F));
 		}
+	}
+
+	/** Whether this is someone else, and not an NPC. */
+	static boolean isOtherPlayer(Player player, LocalPlayer self) {
+		return player != self && player.getUUID().version() != NPC_UUID_VERSION;
 	}
 
 	/** Takes the players now in range, and says who arrived and who left since the last call, or null for no change. */

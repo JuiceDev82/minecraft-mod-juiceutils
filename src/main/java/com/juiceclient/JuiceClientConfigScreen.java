@@ -284,7 +284,7 @@ public class JuiceClientConfigScreen extends OptionsSubScreen {
 		);
 		this.list.addBig(new OptionInstance<>(
 				"options.juiceclient.fillOpacity",
-				OptionInstance.noTooltip(),
+				OptionInstance.cachedConstantTooltip(Component.translatable("options.juiceclient.fillOpacity.tooltip")),
 				(caption, value) -> Options.genericValueLabel(caption, Component.translatable("options.juiceclient.percent", value)),
 				new OptionInstance.IntRange(0, 100, true),
 				config.fillOpacity,
@@ -405,6 +405,9 @@ public class JuiceClientConfigScreen extends OptionsSubScreen {
 						OptionInstance.cachedConstantTooltip(Component.translatable("options.juiceclient.logoutSpots.tooltip")), config.logoutSpots,
 						value -> config.logoutSpots = value)
 		);
+		this.list.addBig(OptionInstance.createBoolean("options.juiceclient.autoLogout",
+				OptionInstance.cachedConstantTooltip(Component.translatable("options.juiceclient.autoLogout.tooltip")), config.autoLogout,
+				value -> config.autoLogout = value));
 		this.list.addSmall(
 				Button.builder(
 						Component.translatable("options.juiceclient.friends", config.friends().size()),
@@ -717,6 +720,9 @@ public class JuiceClientConfigScreen extends OptionsSubScreen {
 		this.list.addBig(OptionInstance.createBoolean("options.juiceclient.elytraSwap",
 				OptionInstance.cachedConstantTooltip(Component.translatable("options.juiceclient.elytraSwap.tooltip")), config.elytraSwap,
 				value -> config.elytraSwap = value));
+		this.list.addBig(OptionInstance.createBoolean("options.juiceclient.autoSwim",
+				OptionInstance.cachedConstantTooltip(Component.translatable("options.juiceclient.autoSwim.tooltip")), config.autoSwim,
+				value -> config.autoSwim = value));
 		this.addSubsection("options.juiceclient.subsection.automation");
 		this.list.addSmall(
 				OptionInstance.createBoolean(
@@ -734,6 +740,21 @@ public class JuiceClientConfigScreen extends OptionsSubScreen {
 						value -> config.autoClutchHeight = value
 				).createButton(this.minecraft.options)
 		);
+		this.list.addSmall(
+				OptionInstance.createBoolean("options.juiceclient.autoClicker",
+						OptionInstance.cachedConstantTooltip(Component.translatable("options.juiceclient.autoClicker.tooltip")),
+						AutoClicker.isRunning(), AutoClicker::setRunning).createButton(this.minecraft.options),
+				CycleButton.booleanBuilder(AutoClicker.buttonLabel(true), AutoClicker.buttonLabel(false), config.autoClickerRight)
+						.create(Component.translatable("options.juiceclient.autoClickerButton"), (button, value) -> config.autoClickerRight = value)
+		);
+		this.list.addBig(new OptionInstance<>(
+				"options.juiceclient.autoClickerInterval",
+				OptionInstance.cachedConstantTooltip(Component.translatable("options.juiceclient.autoClickerInterval.tooltip")),
+				(caption, value) -> Options.genericValueLabel(caption, AutoClicker.intervalLabel(AutoClicker.interval(value))),
+				new OptionInstance.IntRange(0, AutoClicker.intervalCount() - 1, true),
+				AutoClicker.step(config.autoClickerInterval),
+				value -> config.autoClickerInterval = AutoClicker.interval(value)
+		));
 
 		this.addSection("options.juiceclient.section.appearance");
 		this.list.addBig(new OptionInstance<>(

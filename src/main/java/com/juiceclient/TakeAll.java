@@ -173,7 +173,14 @@ public final class TakeAll {
 					continue;
 				}
 
-				if (menu.getCarried().isEmpty() && canGather(menu, index)) {
+				boolean returning = !putting && slot.container == player.getInventory();
+
+				// Auto Drop would only throw out any more of it.
+				if (!putting && !returning && JuiceClient.CONFIG.autoDrop && AutoDrop.hasStacksToKeep(player.getInventory(), slot.getItem(), JuiceClient.CONFIG)) {
+					continue;
+				}
+
+				if (!returning && menu.getCarried().isEmpty() && canGather(menu, index)) {
 					gathering = index;
 					gatherStep = 0;
 
@@ -239,6 +246,16 @@ public final class TakeAll {
 		return partner;
 	}
 
+	/** Queues what taking a stack left over the ones that are kept to go back, where Auto Drop would throw it on the ground. */
+	private static void returnExtras(LocalPlayer player, AbstractContainerMenu menu, ItemStack taken) {
+		for (Slot slot : menu.slots) {
+			if (slot.container == player.getInventory() && ItemStack.isSameItem(slot.getItem(), taken)
+					&& AutoDrop.isExtra(player.getInventory(), slot.getContainerSlot(), JuiceClient.CONFIG)) {
+				queue.addFirst(slot.index);
+			}
+		}
+	}
+
 	/** Shift-clicks the slot. Returns false, saying so, when nothing moved because where it was going is full. */
 	private static boolean quickMove(Minecraft client, LocalPlayer player, AbstractContainerMenu menu, int index) {
 		Slot slot = menu.getSlot(index);
@@ -249,6 +266,15 @@ public final class TakeAll {
 
 		ItemStack before = slot.getItem().copy();
 		client.gameMode.handleContainerInput(containerId, index, 0, ContainerInput.QUICK_MOVE, player);
+
+		if (!putting && slot.container == player.getInventory()) {
+			// Extras going back to the storage. With no room there they stay, for Auto Drop.
+			return true;
+		}
+
+		if (!putting && JuiceClient.CONFIG.autoDrop) {
+			returnExtras(player, menu, before);
+		}
 
 		if (ItemStack.matches(before, slot.getItem())) {
 			queue.clear();

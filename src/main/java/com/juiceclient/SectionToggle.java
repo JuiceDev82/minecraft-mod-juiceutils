@@ -24,6 +24,7 @@ public enum SectionToggle {
 			flag(config -> config.showHostileMobs, (config, value) -> config.showHostileMobs = value),
 			flag(config -> config.mobWarning, (config, value) -> config.mobWarning = value),
 			flag(config -> config.mobTracers, (config, value) -> config.mobTracers = value)),
+	// Auto Log Out isn't here: turning the section on with nothing remembered would turn it on too, and leave the server.
 	PLAYERS("players",
 			flag(config -> config.showPlayers, (config, value) -> config.showPlayers = value),
 			flag(config -> config.playerAlerts, (config, value) -> config.playerAlerts = value),
@@ -49,7 +50,8 @@ public enum SectionToggle {
 			flag(config -> config.sortButtons, (config, value) -> config.sortButtons = value),
 			flag(config -> config.trajectories, (config, value) -> config.trajectories = value),
 			flag(config -> config.autoClutch, (config, value) -> config.autoClutch = value),
-			flag(config -> config.elytraSwap, (config, value) -> config.elytraSwap = value));
+			flag(config -> config.elytraSwap, (config, value) -> config.elytraSwap = value),
+			flag(config -> config.autoSwim, (config, value) -> config.autoSwim = value));
 
 	private record Flag(Predicate<JuiceClientConfig> get, BiConsumer<JuiceClientConfig, Boolean> set) {
 	}

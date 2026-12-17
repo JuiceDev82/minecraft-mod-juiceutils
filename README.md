@@ -25,6 +25,9 @@ Because the mod is client-only, it works on any server. The server doesn't need 
 - **Friends:** players on your friends list are outlined and traced in green, everyone else in yellow (both colors can
   be changed). Friends can be left out of the range alerts. Add them under Players in the settings, picking from who's
   online or typing a name, or with `/jfriend add <name>`, `/jfriend remove <name>` and `/jfriend list`.
+- **Auto Log Out:** leaves the server as soon as another player is in range, as far as the server shows players to you.
+  Friends don't count. Off by default. Turns itself off once it has logged you out, so you can rejoin even with someone
+  still there.
 - **Logout Spots:** marks where another player in range left the game with an outline of where they stood, their name
   and how long ago. The mark goes when they come back or you change world.
 - **Enemy Info:** shows above other players, and the mobs on your Mobs list, their health in hearts, with absorption in
@@ -64,8 +67,10 @@ Because the mod is client-only, it works on any server. The server doesn't need 
   other storage. Maps the server hasn't sent you yet (carry one once to load it) say so instead.
 - **Smart Tool:** switches to the best hotbar tool for the block you're mining, after a short delay to ignore misclicks. It
   prefers Silk Touch for glass and ender chests, uses shears (or else a sword) on cobwebs, shears (or else your hand,
-  to save durability) on wool, an axe on boats and a pickaxe on minecarts, and switches back to your previous item
-  when you let go.
+  to save durability) on wool, an axe on boats and a pickaxe on minecarts, and when you let go switches back to
+  what you held before, unless it switched to a mining tool from another one or from an empty hand: from a pickaxe to a
+  shovel, the shovel stays in hand until a block needs the pickaxe. Mining tools are pickaxes, shovels, axes, hoes and
+  shears.
   With Right Click Activate, right-clicking a block that needs an item switches to it: flint and steel, or a fire
   charge, for TNT and for the inside of a finished nether portal frame, and an eye of ender for an empty end portal
   frame; other obsidian, as when building, is left alone. Right-clicking water or the top of ice places a boat, a plain
@@ -114,20 +119,29 @@ Because the mod is client-only, it works on any server. The server doesn't need 
 - **Elytra Swap:** `B` swaps between an elytra and your best chestplate. From your hotbar it's put on the way
   right-clicking it does, which works while flying or falling, and your slot in hand stays the same; from the rest of
   your inventory, it goes through the inventory.
+- **Auto Swim:** swims as soon as your head is underwater and you move forward, without holding sprint. The game stops
+  swimming as usual when you stop moving, climb out or are too hungry to sprint.
+- **Auto Clicker:** clicks the left or right mouse button for you, each time after a new random wait of up to the time you
+  choose, from 0.1 seconds to 5 minutes. Start and stop it in the settings or with its own key, unbound by default. It
+  waits while a screen is open, and stops when you click the left or right mouse button yourself or leave the world.
 - **Auto Armor:** wears the best armor in your inventory, counting protection enchantments, one piece every half second.
   While an elytra is on, no chestplate goes on. Anything with Curse of Binding is never put on.
 - **Auto Drop:** drops the items you choose, such as junk picked up while mining, once you've stood still for half a
-  second with them in your inventory. One stack goes every half second. Choose them under Auto Drop Items.
+  second with them in your inventory. One stack goes every half second. Choose them under Auto Drop Items. An item set
+  to Keep 1 Stack or Keep 2 Stacks only goes while you keep that many full stacks of it, so one stack is 64 cobblestone
+  or 1 boat. Of things that wear out, the least worn stay. Shulker boxes, bundles and anything enchanted or renamed are never thrown out as extras.
 - **Anti Drop:** stops the items you choose from being thrown out by mistake, with the drop key or by clicking outside
   your inventory. They can still go in chests and other containers, and blocks can still be placed. Choose them under
   Anti Drop Items.
+- **Set All:** in Auto Drop Items, Anti Drop Items and the other searchable lists of items, blocks, mobs and sounds,
+  search for something like "stairs", then use the All buttons beside the search box to set everything it found at once.
 - **Auto Weapon:** when you hit a mob or player, switches to the best sword in your hotbar, or the best axe if you have
   no sword. Sharpness counts, and Smite or Bane of Arthropods against the mobs they work on. Switches back after a time
   you choose without hitting anything.
 - **Quick Use:** one key throws an ender pearl, drinks a potion or eats an enchanted golden apple, then switches back to
   your previous item.
 - **Take All / Put All:** buttons on chests, barrels, shulker boxes, hoppers, dispensers and droppers to move everything
-  in or out. While Auto Drop is on, Take All leaves the items on its list. Put All can include the hotbar, and it can move only the items on your list or everything except them.
+  in or out. While Auto Drop is on, Take All leaves the items on its list, and takes only as many stacks as are kept of those set to Keep 1 Stack or Keep 2 Stacks. Put All can include the hotbar, and it can move only the items on your list or everything except them.
   Partial stacks of the same thing are gathered into one with a double-click first and moved as one stack, unless the
   other side has some of it too, since a double-click would take from there as well.
 - **Sort:** buttons on storage screens and in your inventory that sort by type, by most items or by value, joining

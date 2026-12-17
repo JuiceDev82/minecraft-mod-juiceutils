@@ -38,6 +38,11 @@ public class MobTracerScreen extends SearchListScreen<EntityType<?>> {
 	}
 
 	@Override
+	protected List<Choice<EntityType<?>>> choices() {
+		return onOrOff(TRACED, NOT_TRACED, JuiceClient.CONFIG::setMobTraced);
+	}
+
+	@Override
 	protected AbstractWidget createRow(Component name, EntityType<?> type) {
 		JuiceClientConfig config = JuiceClient.CONFIG;
 		return CycleButton.booleanBuilder(TRACED, NOT_TRACED, config.isMobTraced(type))

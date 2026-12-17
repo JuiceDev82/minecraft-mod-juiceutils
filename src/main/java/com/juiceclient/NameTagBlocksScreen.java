@@ -37,11 +37,18 @@ public class NameTagBlocksScreen extends BlockListScreen {
 	}
 
 	@Override
+	protected List<Choice<List<Block>>> choices() {
+		return onOrOff(TAGGED, NOT_TAGGED, this::set);
+	}
+
+	private void set(List<Block> group, boolean value) {
+		group.forEach(block -> JuiceClient.CONFIG.setNameTagBlock(block, value));
+		JuiceClient.NAME_TAGS.rescanSoon();
+	}
+
+	@Override
 	protected AbstractWidget createRow(Component name, List<Block> group) {
-		return CycleButton.booleanBuilder(TAGGED, NOT_TAGGED, isTagged(group)).create(name, (button, value) -> {
-			group.forEach(block -> JuiceClient.CONFIG.setNameTagBlock(block, value));
-			JuiceClient.NAME_TAGS.rescanSoon();
-		});
+		return CycleButton.booleanBuilder(TAGGED, NOT_TAGGED, isTagged(group)).create(name, (button, value) -> this.set(group, value));
 	}
 
 	@Override

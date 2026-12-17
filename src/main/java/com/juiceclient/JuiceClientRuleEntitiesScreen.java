@@ -62,11 +62,18 @@ public class JuiceClientRuleEntitiesScreen extends SearchListScreen<String> {
 	}
 
 	@Override
+	protected List<Choice<String>> choices() {
+		return onOrOff(IN_RULE, NOT_IN_RULE, this::set);
+	}
+
+	private void set(String id, boolean value) {
+		this.rule.setEntity(id, value);
+		JuiceClient.CONFIG.markRulesChanged();
+	}
+
+	@Override
 	protected AbstractWidget createRow(Component name, String id) {
-		return CycleButton.booleanBuilder(IN_RULE, NOT_IN_RULE, this.rule.entityIds().contains(id)).create(name, (button, value) -> {
-			this.rule.setEntity(id, value);
-			JuiceClient.CONFIG.markRulesChanged();
-		});
+		return CycleButton.booleanBuilder(IN_RULE, NOT_IN_RULE, this.rule.entityIds().contains(id)).create(name, (button, value) -> this.set(id, value));
 	}
 
 	@Override

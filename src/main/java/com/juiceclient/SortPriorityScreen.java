@@ -1,6 +1,7 @@
 package com.juiceclient;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
 
@@ -51,6 +52,13 @@ public class SortPriorityScreen extends SearchListScreen<Item> {
 	@Override
 	protected Component name(Item item) {
 		return itemName(item);
+	}
+
+	@Override
+	protected List<Choice<Item>> choices() {
+		return Arrays.stream(SortPriority.values())
+				.map(priority -> new Choice<Item>(priority.label(), item -> JuiceClient.CONFIG.setSortPriority(item, priority)))
+				.toList();
 	}
 
 	@Override

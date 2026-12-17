@@ -72,7 +72,6 @@ public final class JuiceClientRenderer {
 	private static final float MAX_ALPHA_SCALE = 5.0F;
 	private static final float MAX_WHITEN = 0.6F;
 	private static final float RULE_BOX_INSET = 0.4F;
-	private static final int BLOCK_FILL_ALPHA = 0x50;
 	/** Half the width of the X where a throw lands, in blocks. */
 	private static final double TRAJECTORY_X_SIZE = 0.25;
 	/** The path is drawn from this far from the camera, in blocks. */
@@ -448,7 +447,7 @@ public final class JuiceClientRenderer {
 			shape = Shapes.block();
 		}
 
-		int fill = Math.round(BLOCK_FILL_ALPHA * strength) << 24 | mark.argb() & 0xFFFFFF;
+		int fill = Math.round(this.config.fillAlpha() * strength) << 24 | mark.argb() & 0xFFFFFF;
 		shape.forAllBoxes((x1, y1, z1, x2, y2, z2) -> this.addFill(lines.buffer, lines.pose, fill,
 				minX + (float) x1, minY + (float) y1, minZ + (float) z1, minX + (float) x2, minY + (float) y2, minZ + (float) z2));
 		lines.color = Math.round(0xFF * strength) << 24 | mark.argb() & 0xFFFFFF;

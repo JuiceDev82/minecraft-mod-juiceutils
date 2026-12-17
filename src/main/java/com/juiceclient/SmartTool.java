@@ -325,8 +325,15 @@ public final class SmartTool {
 				// The player picked another slot themselves, which is kept.
 				returnSlot = -1;
 			} else if (!client.options.keyAttack.isDown() && !client.options.keyUse.isDown() && ticks - lastMined > RETURN_DELAY_TICKS && ticks - lastBoatHit > BOAT_HOLD_TICKS) {
-				// Released for half a second: back to what was in hand. The server is told as the game mode ticks next.
-				player.getInventory().setSelectedSlot(returnSlot);
+				// Released for half a second: back to what was in hand, unless a mining tool was switched to from another
+				// one or from an empty hand, as from a pickaxe to a shovel: the next block that needs the pickaxe switches
+				// back to it anyway. The server is told as the game mode ticks next.
+				ItemStack before = player.getInventory().getItem(returnSlot);
+
+				if (!(isMiningTool(before) || before.isEmpty()) || !isMiningTool(player.getInventory().getItem(toolSlot))) {
+					player.getInventory().setSelectedSlot(returnSlot);
+				}
+
 				returnSlot = -1;
 			}
 		}
@@ -525,6 +532,11 @@ public final class SmartTool {
 
 		toolSlot = slot;
 		player.getInventory().setSelectedSlot(slot);
+	}
+
+	/** A pickaxe, shovel, axe, hoe or shears: tools Smart Tool switches between, unlike a sword or anything else. */
+	public static boolean isMiningTool(ItemStack stack) {
+		return stack.is(ItemTags.PICKAXES) || stack.is(ItemTags.SHOVELS) || stack.is(ItemTags.AXES) || stack.is(ItemTags.HOES) || stack.is(Items.SHEARS);
 	}
 
 	/** Whether a tool is in hand only until mining stops. */

@@ -55,6 +55,11 @@ public class SoundMuteScreen extends SearchListScreen<Identifier> {
 	}
 
 	@Override
+	protected List<Choice<Identifier>> choices() {
+		return onOrOff(MUTED, PLAYING, JuiceClient.CONFIG::setSoundMuted);
+	}
+
+	@Override
 	protected AbstractWidget createRow(Component name, Identifier id) {
 		JuiceClientConfig config = JuiceClient.CONFIG;
 		return CycleButton.booleanBuilder(MUTED, PLAYING, config.isSoundMuted(id))

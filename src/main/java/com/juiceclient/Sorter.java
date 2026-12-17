@@ -57,12 +57,20 @@ public final class Sorter {
 	/** The slots being sorted, by menu index, in the order they're filled. Empty while not sorting. */
 	private static List<Integer> region = List.of();
 	private static int containerId = -1;
+	/** The kind of screen and how many slots its menu has, to know the same storage opened again under a new id. */
+	private static Class<?> screenType;
+	private static int slotCount;
 	/** The move under way: the slot the stack was picked up from and the one it goes to. -1 between moves. */
 	private static int from = -1;
 	private static int to = -1;
 	/** Which click of the move is next: picking up, putting down, then putting back whatever was swapped out. */
 	private static int step;
 	private static int wait;
+	/** Moves made so far, to give up on a server that keeps undoing them. */
+	private static int moves;
+	private static final int MOVES_PER_SLOT = 4;
+	/** Copies of the two stacks the move under way is moving, to tell them from something picked up by hand. */
+	private static final List<ItemStack> moving = new ArrayList<>();
 	private static final List<Button> modeButtons = new ArrayList<>();
 
 	private Sorter() {
@@ -158,8 +166,14 @@ public final class Sorter {
 
 		region = slots;
 		containerId = menu.containerId;
+		screenType = screen.getClass();
+		slotCount = menu.slots.size();
+		JuiceClient.LOGGER.info("Sort started: {} slots by {}, in {} ({} slots, id {})", slots.size(), JuiceClient.CONFIG.sortMode,
+				screen.getClass().getSimpleName(), slotCount, containerId);
 		from = -1;
 		wait = 0;
+		moves = 0;
+		moving.clear();
 	}
 
 	public static boolean isSorting() {
@@ -179,10 +193,24 @@ public final class Sorter {
 		LocalPlayer player = client.player;
 
 		// Closed, or another screen opened: stop. Whatever's on the cursor goes back to the inventory with the screen.
-		if (player == null || client.gameMode == null || !(client.gui.screen() instanceof AbstractContainerScreen<?> screen)
-				|| screen.getMenu().containerId != containerId) {
+		if (player == null || client.gameMode == null || !(client.gui.screen() instanceof AbstractContainerScreen<?> screen)) {
+			JuiceClient.LOGGER.info("Sort stopped after {} moves: the screen was closed", moves);
 			stop();
 			return;
+		}
+
+		if (screen.getMenu().containerId != containerId) {
+			// A server can open the same storage again under a new id, as a plugin may after a click: sorting goes on
+			// in it while it has the same slots. Anything else is another screen.
+			if (screen.getClass() != screenType || screen.getMenu().slots.size() != slotCount) {
+				JuiceClient.LOGGER.info("Sort stopped after {} moves: another screen opened", moves);
+				stop();
+				return;
+			}
+
+			JuiceClient.LOGGER.info("Sort: the server opened the storage again, going on");
+			containerId = screen.getMenu().containerId;
+			from = -1;
 		}
 
 		if (wait > 0) {
@@ -191,17 +219,36 @@ public final class Sorter {
 		}
 
 		AbstractContainerMenu menu = screen.getMenu();
+		ItemStack carried = menu.getCarried();
 
 		if (from < 0) {
-			// Something on the cursor between moves was put there by hand: leave it to the player.
-			if (!menu.getCarried().isEmpty()) {
-				stop();
+			if (!carried.isEmpty()) {
+				// A server can undo a click, as when it thinks the clicks come too fast, which leaves one of the stacks
+				// being moved on the cursor: it's put down in an empty slot and sorting goes on. Anything else on the
+				// cursor was picked up by hand, and is left to the player.
+				int empty = ours(carried) ? emptySlot(menu, player) : -1;
+
+				if (empty < 0) {
+					stopWith(player, "message.juiceclient.sort.stoppedCursor");
+					return;
+				}
+
+				JuiceClient.LOGGER.info("Sort: a move was undone, putting the stack on the cursor down in slot {}", empty);
+				click(client, player, empty);
+				wait = nextWait(random, JuiceClient.CONFIG.sortDelay);
+				return;
+			}
+
+			if (++moves > region.size() * MOVES_PER_SLOT) {
+				// Each slot needs a move or two at most: this many means the server keeps undoing them.
+				stopWith(player, "message.juiceclient.sort.stoppedServer");
 				return;
 			}
 
 			int[] move = nextMove(menu, region, JuiceClient.CONFIG.sortMode);
 
 			if (move == null) {
+				JuiceClient.LOGGER.info("Sort done after {} moves", moves - 1);
 				stop();
 				player.sendOverlayMessage(Component.translatable("message.juiceclient.sort.done").withStyle(ChatFormatting.AQUA));
 				return;
@@ -210,6 +257,21 @@ public final class Sorter {
 			from = move[0];
 			to = move[1];
 			step = 0;
+			moving.clear();
+			moving.add(menu.getSlot(from).getItem().copy());
+			moving.add(menu.getSlot(to).getItem().copy());
+			JuiceClient.LOGGER.info("Sort move {}: slot {} ({}) to slot {} ({})", moves, from, moving.get(0), to, moving.get(1));
+		} else if (step > 0 && carried.isEmpty()) {
+			// The stack picked up isn't on the cursor any more: the server undid the pick up, or the move is done.
+			// Either way the next move is worked out again from what's in the slots now.
+			JuiceClient.LOGGER.info("Sort: the cursor emptied at step {}, the server undid a click", step);
+			from = -1;
+			return;
+		} else if (step == 2 && !menu.getSlot(from).getItem().isEmpty()) {
+			// Where the stack came from has filled up again: the stack on the cursor goes to an empty slot instead.
+			JuiceClient.LOGGER.info("Sort: slot {} filled up again before the stack went back, the server undid a click", from);
+			from = -1;
+			return;
 		}
 
 		if (step == 0) {
@@ -229,6 +291,35 @@ public final class Sorter {
 		}
 
 		wait = nextWait(random, JuiceClient.CONFIG.sortDelay);
+	}
+
+	private static void stopWith(LocalPlayer player, String message) {
+		JuiceClient.LOGGER.info("Sort stopped after {} moves: {}", moves, message);
+		stop();
+		player.sendOverlayMessage(Component.translatable(message).withStyle(ChatFormatting.RED));
+	}
+
+	/** Whether the stack on the cursor is one of the two the last move was moving, not something picked up by hand. */
+	private static boolean ours(ItemStack carried) {
+		// By item alone: a server sending the stack back may have changed details of it that no player would.
+		return moving.stream().anyMatch(stack -> ItemStack.isSameItem(stack, carried));
+	}
+
+	/** An empty slot to put the cursor's stack down in: one being sorted, or else one in the player's inventory. */
+	private static int emptySlot(AbstractContainerMenu menu, LocalPlayer player) {
+		for (int index : region) {
+			if (menu.getSlot(index).getItem().isEmpty()) {
+				return index;
+			}
+		}
+
+		for (Slot slot : menu.slots) {
+			if (slot.container == player.getInventory() && slot.getContainerSlot() < Inventory.INVENTORY_SIZE && slot.getItem().isEmpty()) {
+				return slot.index;
+			}
+		}
+
+		return -1;
 	}
 
 	private static void click(Minecraft client, LocalPlayer player, int slot) {

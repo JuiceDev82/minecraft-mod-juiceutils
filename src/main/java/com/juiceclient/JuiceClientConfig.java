@@ -240,7 +240,7 @@ public final class JuiceClientConfig {
 	public int autoGapHealth = 5;
 	/** How many bases are shown, the highest priority and then the nearest. Above {@link #MAX_BASES_LIMIT} means all. */
 	public int maxBases = 10;
-	/** Percent. Each rule's color fills its highlight at this opacity, and more for busier chunks. */
+	/** Percent. Each rule's color fills its chunks and blocks at this opacity, and more for busier chunks. */
 	public int fillOpacity = 9;
 	public String hostileMobColor = "FFFF3333";
 	/** Players who aren't friends. */
@@ -258,6 +258,8 @@ public final class JuiceClientConfig {
 	public float freeLookSpeed = 20.0F;
 	/** Marks where another player in range left the game. */
 	public boolean logoutSpots = true;
+	/** Leave the server when another player comes into range. */
+	public boolean autoLogout = false;
 	/** Health, armor and held items above players and listed mobs. */
 	public boolean enemyInfo = true;
 	public boolean enemyInfoPlayers = true;
@@ -273,6 +275,11 @@ public final class JuiceClientConfig {
 	public String trapEspColor = "FFFF5500";
 	/** The Elytra Swap key swaps an elytra and a chestplate. */
 	public boolean elytraSwap = true;
+	public boolean autoSwim = true;
+	/** Click the right button rather than the left. */
+	public boolean autoClickerRight = false;
+	/** The longest wait between clicks, in ticks. */
+	public int autoClickerInterval = 20;
 	/** How many times closer the zoom key brings things at first. */
 	public int zoomLevel = 4;
 	public int saveAreaRadius = 32;
@@ -306,6 +313,8 @@ public final class JuiceClientConfig {
 	private TreeSet<String> xrayBlockIds = new TreeSet<>(DEFAULT_XRAY_BLOCKS);
 	private TreeSet<String> putAllItemIds = new TreeSet<>();
 	private TreeSet<String> autoDropItemIds = new TreeSet<>();
+	private TreeSet<String> autoDropKeep1StackIds = new TreeSet<>();
+	private TreeSet<String> autoDropKeep2StacksIds = new TreeSet<>();
 	private TreeSet<String> antiDropItemIds = new TreeSet<>();
 	/** Items Sort puts at the front, and at the back, ahead of the sort order. */
 	private TreeSet<String> sortFrontIds = new TreeSet<>();
@@ -485,6 +494,8 @@ public final class JuiceClientConfig {
 		}
 
 		readIds(properties.getProperty("autoDropItems", ""), config.autoDropItemIds);
+		readIds(properties.getProperty("autoDropKeep1StackItems", ""), config.autoDropKeep1StackIds);
+		readIds(properties.getProperty("autoDropKeep2StacksItems", ""), config.autoDropKeep2StacksIds);
 		readIds(properties.getProperty("mobTracerMobs", ""), config.mobTracerIds);
 		config.mobTracers = Boolean.parseBoolean(properties.getProperty("mobTracers", String.valueOf(config.mobTracers)));
 		config.mobTracerColor = properties.getProperty("mobTracerColor", config.mobTracerColor);
@@ -529,6 +540,7 @@ public final class JuiceClientConfig {
 		}
 
 		config.labelSize = Mth.clamp(readInt(properties, "labelSize", config.labelSize), MIN_LABEL_SIZE, MAX_LABEL_SIZE);
+		config.autoLogout = Boolean.parseBoolean(properties.getProperty("autoLogout", String.valueOf(config.autoLogout)));
 		config.logoutSpots = Boolean.parseBoolean(properties.getProperty("logoutSpots", String.valueOf(config.logoutSpots)));
 		config.enemyInfo = Boolean.parseBoolean(properties.getProperty("enemyInfo", String.valueOf(config.enemyInfo)));
 		config.enemyInfoPlayers = Boolean.parseBoolean(properties.getProperty("enemyInfoPlayers", String.valueOf(config.enemyInfoPlayers)));
@@ -539,6 +551,9 @@ public final class JuiceClientConfig {
 		config.trapEspDepth = Mth.clamp(readInt(properties, "trapEspDepth", config.trapEspDepth), MIN_TRAP_ESP_DEPTH, MAX_TRAP_ESP_DEPTH);
 		config.trapEspColor = properties.getProperty("trapEspColor", config.trapEspColor);
 		config.elytraSwap = Boolean.parseBoolean(properties.getProperty("elytraSwap", String.valueOf(config.elytraSwap)));
+		config.autoClickerRight = Boolean.parseBoolean(properties.getProperty("autoClickerRight", String.valueOf(config.autoClickerRight)));
+		config.autoClickerInterval = AutoClicker.interval(AutoClicker.step(readInt(properties, "autoClickerInterval", config.autoClickerInterval)));
+		config.autoSwim = Boolean.parseBoolean(properties.getProperty("autoSwim", String.valueOf(config.autoSwim)));
 		config.zoomLevel = Mth.clamp(readInt(properties, "zoomLevel", config.zoomLevel), MIN_ZOOM_LEVEL, MAX_ZOOM_LEVEL);
 		config.saveAreaRadius = Mth.clamp(readInt(properties, "saveAreaRadius", config.saveAreaRadius), 1, AreaSave.MAX_RADIUS);
 		config.saveAreaBelow = Mth.clamp(readInt(properties, "saveAreaBelow", config.saveAreaBelow), 0, AreaSave.MAX_HEIGHT);
@@ -795,6 +810,8 @@ public final class JuiceClientConfig {
 		properties.setProperty("autoArmor", String.valueOf(this.autoArmor));
 		properties.setProperty("autoDrop", String.valueOf(this.autoDrop));
 		properties.setProperty("autoDropItems", String.join(",", this.autoDropItemIds));
+		properties.setProperty("autoDropKeep1StackItems", String.join(",", this.autoDropKeep1StackIds));
+		properties.setProperty("autoDropKeep2StacksItems", String.join(",", this.autoDropKeep2StacksIds));
 		properties.setProperty("mobTracerMobs", String.join(",", this.mobTracerIds));
 		properties.setProperty("mobTracers", String.valueOf(this.mobTracers));
 		properties.setProperty("mobTracerColor", this.mobTracerColor);
@@ -833,6 +850,7 @@ public final class JuiceClientConfig {
 		properties.setProperty("lineWidth", String.valueOf(this.lineWidth));
 		properties.setProperty("labelSize", String.valueOf(this.labelSize));
 		properties.setProperty("freeLookSpeed", String.valueOf(this.freeLookSpeed));
+		properties.setProperty("autoLogout", String.valueOf(this.autoLogout));
 		properties.setProperty("logoutSpots", String.valueOf(this.logoutSpots));
 		properties.setProperty("enemyInfo", String.valueOf(this.enemyInfo));
 		properties.setProperty("enemyInfoPlayers", String.valueOf(this.enemyInfoPlayers));
@@ -843,6 +861,9 @@ public final class JuiceClientConfig {
 		properties.setProperty("trapEspDepth", String.valueOf(this.trapEspDepth));
 		properties.setProperty("trapEspColor", this.trapEspColor);
 		properties.setProperty("elytraSwap", String.valueOf(this.elytraSwap));
+		properties.setProperty("autoClickerRight", String.valueOf(this.autoClickerRight));
+		properties.setProperty("autoClickerInterval", String.valueOf(this.autoClickerInterval));
+		properties.setProperty("autoSwim", String.valueOf(this.autoSwim));
 		properties.setProperty("zoomLevel", String.valueOf(this.zoomLevel));
 		properties.setProperty("saveAreaRadius", String.valueOf(this.saveAreaRadius));
 		properties.setProperty("saveAreaBelow", String.valueOf(this.saveAreaBelow));
@@ -1278,31 +1299,41 @@ public final class JuiceClientConfig {
 		this.putAllItemIds.clear();
 	}
 
-	public boolean isAutoDropListed(Item item) {
-		return this.autoDropItemIds.contains(BuiltInRegistries.ITEM.getKey(item).toString());
+	public AutoDropMode autoDropMode(Item item) {
+		String id = BuiltInRegistries.ITEM.getKey(item).toString();
+		return this.autoDropItemIds.contains(id) ? AutoDropMode.DROP
+				: this.autoDropKeep1StackIds.contains(id) ? AutoDropMode.KEEP_1_STACK
+				: this.autoDropKeep2StacksIds.contains(id) ? AutoDropMode.KEEP_2_STACKS
+				: AutoDropMode.KEEP;
 	}
 
-	/** Listed for Auto Drop, unless Anti Drop protects it too. */
+	/** Listed for Auto Drop to throw out all of, unless Anti Drop protects it too. What's over the stacks to keep is {@link AutoDrop#isExtra}. */
 	public boolean isAutoDropped(net.minecraft.world.item.ItemStack stack) {
-		return !stack.isEmpty() && this.isAutoDropListed(stack.getItem()) && !(this.antiDrop && this.isAntiDropped(stack));
+		return !stack.isEmpty() && this.autoDropMode(stack.getItem()) == AutoDropMode.DROP && !(this.antiDrop && this.isAntiDropped(stack));
 	}
 
 	public boolean hasAutoDropItems() {
-		return !this.autoDropItemIds.isEmpty();
+		return !this.autoDropItemIds.isEmpty() || !this.autoDropKeep1StackIds.isEmpty() || !this.autoDropKeep2StacksIds.isEmpty();
 	}
 
-	public void setAutoDropItem(Item item, boolean listed) {
+	public void setAutoDropMode(Item item, AutoDropMode mode) {
 		String id = BuiltInRegistries.ITEM.getKey(item).toString();
+		this.autoDropItemIds.remove(id);
+		this.autoDropKeep1StackIds.remove(id);
+		this.autoDropKeep2StacksIds.remove(id);
 
-		if (listed) {
-			this.autoDropItemIds.add(id);
-		} else {
-			this.autoDropItemIds.remove(id);
+		switch (mode) {
+			case DROP -> this.autoDropItemIds.add(id);
+			case KEEP_1_STACK -> this.autoDropKeep1StackIds.add(id);
+			case KEEP_2_STACKS -> this.autoDropKeep2StacksIds.add(id);
+			case KEEP -> { }
 		}
 	}
 
 	public void clearAutoDropItems() {
 		this.autoDropItemIds.clear();
+		this.autoDropKeep1StackIds.clear();
+		this.autoDropKeep2StacksIds.clear();
 	}
 
 	public boolean isAntiDropListed(Item item) {

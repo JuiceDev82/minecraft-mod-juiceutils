@@ -170,6 +170,13 @@ public class JuiceClient implements ClientModInitializer {
 				category
 		));
 
+		AutoClicker.key = KeyMappingHelper.registerKeyMapping(new KeyMapping(
+				"key.juiceclient.autoClicker",
+				InputConstants.Type.KEYSYM,
+				InputConstants.UNKNOWN.getValue(),
+				category
+		));
+
 		ChatKeys.register(category);
 
 		java.util.Map<SectionToggle, KeyMapping> sectionKeys = new java.util.EnumMap<>(SectionToggle.class);
@@ -221,11 +228,14 @@ public class JuiceClient implements ClientModInitializer {
 			SPLASH.tick(client);
 			MOB_WARNING.tick(client);
 			PLAYER_ALERTS.tick(client);
+			AutoLogout.tick(client);
 			DROPPED_ITEMS.tick(client.level);
 			SmartTool.tick(client);
 			LavaGuard.tick(client);
 			HotbarFill.tick(client);
 			HotbarSwap.tick(client);
+			AutoSwim.tick(client);
+			AutoClicker.tick(client);
 			HeldUse.tick(client);
 			TakeAll.tick(client);
 			Sorter.tick(client);

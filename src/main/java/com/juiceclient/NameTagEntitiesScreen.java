@@ -50,6 +50,11 @@ public class NameTagEntitiesScreen extends SearchListScreen<EntityType<?>> {
 	}
 
 	@Override
+	protected List<Choice<EntityType<?>>> choices() {
+		return onOrOff(TAGGED, NOT_TAGGED, JuiceClient.CONFIG::setNameTagged);
+	}
+
+	@Override
 	protected AbstractWidget createRow(Component name, EntityType<?> type) {
 		JuiceClientConfig config = JuiceClient.CONFIG;
 		return CycleButton.booleanBuilder(TAGGED, NOT_TAGGED, config.isNameTagged(type))

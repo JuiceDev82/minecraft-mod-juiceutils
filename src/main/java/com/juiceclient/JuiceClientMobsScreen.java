@@ -60,6 +60,11 @@ public class JuiceClientMobsScreen extends SearchListScreen<EntityType<?>> {
 	}
 
 	@Override
+	protected List<Choice<EntityType<?>>> choices() {
+		return onOrOff(HIGHLIGHTED, NOT_HIGHLIGHTED, JuiceClient.CONFIG::setMobHighlighted);
+	}
+
+	@Override
 	protected AbstractWidget createRow(Component name, EntityType<?> type) {
 		JuiceClientConfig config = JuiceClient.CONFIG;
 		return CycleButton.booleanBuilder(HIGHLIGHTED, NOT_HIGHLIGHTED, config.isMobHighlighted(type))

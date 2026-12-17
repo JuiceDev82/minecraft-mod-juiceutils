@@ -38,10 +38,17 @@ public class JuiceClientXRayBlocksScreen extends BlockListScreen {
 	}
 
 	@Override
+	protected List<Choice<List<Block>>> choices() {
+		return onOrOff(SHOWN, HIDDEN, this::set);
+	}
+
+	private void set(List<Block> group, boolean value) {
+		group.forEach(block -> JuiceClient.CONFIG.setXrayBlock(block, value));
+	}
+
+	@Override
 	protected AbstractWidget createRow(Component name, List<Block> group) {
-		return CycleButton.booleanBuilder(SHOWN, HIDDEN, isShown(group)).create(name, (button, value) -> {
-			group.forEach(block -> JuiceClient.CONFIG.setXrayBlock(block, value));
-		});
+		return CycleButton.booleanBuilder(SHOWN, HIDDEN, isShown(group)).create(name, (button, value) -> this.set(group, value));
 	}
 
 	@Override
